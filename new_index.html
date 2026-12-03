@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="es" data-tema="oscuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turnos</title>
+<meta name="description" content="Registro de turnos de mañana y tarde por semana, quincena o mes, con historial, respaldo y pago en COP.">
+<meta name="theme-color" content="#0c1210">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230c1210'/%3E%3Crect x='7' y='8' width='18' height='16' rx='3' fill='none' stroke='%233cba8b' stroke-width='2'/%3E%3Cpath d='M11 16.5l3 3 7-7' fill='none' stroke='%23e0b15a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Outfit:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --bg: #0c1210;
+    --surface: #151c19;
+    --surface-2: #1c2622;
+    --fg: #e8f0ea;
+    --muted: #8b9b92;
+    --line: #2a3832;
+    --primary: #3cba8b;
+    --primary-ink: #06281c;
+    --gold: #e0b15a;
+    --danger: #e07a6a;
+    --on-danger: #2a0d09;
+    --radius-card: 1.25rem;
+    --font-sans: "Outfit", system-ui, sans-serif;
+    --font-display: "Fraunces", Georgia, serif;
+    color-scheme: dark;
+  }
+  html[data-tema="claro"] {
+    --bg: #f4f1ea;
+    --surface: #fffcf7;
+    --surface-2: #efeae1;
+    --fg: #1c241f;
+    --muted: #5e6d65;
+    --line: #ddd4c6;
+    --primary: #0f7a52;
+    --primary-ink: #f4fff9;
+    --gold: #8a5a12;
+    --danger: #b42318;
+    --on-danger: #fff7f5;
+    color-scheme: light;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  button { font: inherit; border: 0; padding: 0; background: none; color: inherit; }
+  button:not(:disabled) { cursor: pointer; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  h1, h2, p { margin: 0; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  .app { margin: 0 auto; min-height: 100vh; width: 100%; max-width: 32rem; padding: 1.5rem 1rem 7rem; }
+  .loading { display: flex; align-items: center; justify-content: center; min-height: 100vh; color: var(--muted); }
+
+  .icon { width: 1.25rem; height: 1.25rem; flex: none; }
+  .icon.sm { width: 1rem; height: 1rem; }
+
+  .display { font-family: var(--font-display); }
+  .muted { color: var(--muted); }
+  .gold { color: var(--gold); }
+
+  .header { margin-bottom: 1.25rem; display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+  .header-actions { display: flex; gap: .5rem; }
+  .eyebrow { font-size: .75rem; font-weight: 500; letter-spacing: .05em; color: var(--gold); text-transform: uppercase; }
+  .title { font-family: var(--font-display); font-size: 2.25rem; line-height: 1; }
+
+  .round {
+    display: flex; align-items: center; justify-content: center;
+    width: 2.75rem; height: 2.75rem; border-radius: 999px; flex: none;
+    color: var(--fg);
+  }
+  .round.bordered { border: 1px solid var(--line); background: var(--surface); }
+  .round.soft { background: var(--surface-2); }
+  .round:disabled { opacity: .3; cursor: not-allowed; }
+
+  /* Selector Semana / Quincena / Mes */
+  .views {
+    margin-bottom: 1rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; padding: .25rem;
+    border: 1px solid var(--line); background: var(--surface); border-radius: 999px;
+  }
+  .view-btn { min-height: 2.5rem; border-radius: 999px; font-size: .875rem; font-weight: 500; color: var(--muted); }
+  .view-btn[aria-pressed="true"] { background: var(--primary); color: var(--primary-ink); font-weight: 600; }
+
+  .card { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-card); }
+  .week-card { margin-bottom: 1rem; padding: 1rem; }
+  .week-nav { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .week-nav .center { text-align: center; }
+  .week-range { font-family: var(--font-display); font-size: 1.25rem; }
+  .small { font-size: .875rem; }
+  .back-btn {
+    margin-top: .75rem; display: flex; width: 100%; align-items: center; justify-content: center; gap: .5rem;
+    border-radius: 999px; background: var(--surface-2); padding: .625rem 0; font-size: .875rem; font-weight: 500;
+  }
+
+  .stats { margin-bottom: 1rem; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, .8fr) minmax(0, 1.6fr); gap: .5rem; }
+  .stat { border: 1px solid var(--line); background: var(--surface); border-radius: 1rem; padding: .75rem; min-width: 0; }
+  .stat .label { font-size: .75rem; color: var(--muted); }
+  .stat .value { font-family: var(--font-display); font-size: 1.125rem; line-height: 1.25; overflow-wrap: anywhere; }
+
+  .pay { margin-bottom: .375rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem 1rem; }
+  .pay:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .pay .right { display: flex; align-items: center; gap: .25rem; }
+  .pay input {
+    width: 7rem; background: transparent; border: 0; outline: none; text-align: right;
+    font-family: var(--font-display); font-size: 1.25rem; color: var(--fg);
+  }
+  .pay-hint { margin-bottom: 1rem; padding: 0 .5rem; font-size: .8125rem; color: var(--muted); }
+
+  .paid-btn {
+    margin-bottom: 1.25rem; display: flex; width: 100%; min-height: 3rem; align-items: center; justify-content: center; gap: .5rem;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted);
+    font-size: .875rem; font-weight: 500;
+  }
+  .paid-btn[aria-pressed="true"] { border-color: transparent; background: var(--primary); color: var(--primary-ink); font-weight: 600; }
+
+  .days { display: flex; flex-direction: column; gap: .75rem; }
+  .day { padding: 1rem; }
+  .day-head { margin-bottom: .75rem; display: flex; align-items: baseline; justify-content: space-between; }
+  .day-name { font-family: var(--font-display); font-size: 1.5rem; line-height: 1; font-weight: 560; }
+  .day-money { font-size: .875rem; }
+  .day-money.on { color: var(--gold); font-weight: 500; }
+  .shifts { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .shift {
+    display: flex; min-height: 3rem; align-items: center; justify-content: center; gap: .5rem;
+    border-radius: 1rem; background: var(--surface-2); color: var(--muted); font-size: .875rem; font-weight: 500;
+  }
+  .shift[aria-pressed="true"] { background: var(--primary); color: var(--primary-ink); font-weight: 600; }
+  .note {
+    margin-top: .75rem; width: 100%; border: 0; outline: none; border-radius: .75rem;
+    background: var(--surface-2); padding: .5rem .75rem; font: inherit; font-size: .875rem; color: var(--fg);
+  }
+  .note:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .note::placeholder { color: var(--muted); }
+
+  /* Calendario (quincena y mes) */
+  .cal { padding: .75rem .625rem; }
+  .cal-head, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; }
+  .cal-head { margin-bottom: .375rem; }
+  .cal-head span { text-align: center; font-size: .6875rem; color: var(--muted); }
+  .cell {
+    position: relative; display: flex; min-height: 3.5rem; flex-direction: column; align-items: stretch; justify-content: space-between;
+    gap: .25rem; padding: .4375rem .3125rem .4375rem; border-radius: .75rem; background: var(--surface-2); color: var(--fg); text-align: center;
+  }
+  .cell.worked { background: color-mix(in srgb, var(--primary) 16%, var(--surface-2)); }
+  .cell.today { box-shadow: inset 0 0 0 1.5px var(--gold); }
+  .cell.blank { visibility: hidden; }
+  .cell .num { font-family: var(--font-display); font-size: 1rem; line-height: 1; }
+  .cell .mk { display: grid; gap: .1875rem; }
+  .cell .mk i { display: block; height: .3125rem; border-radius: 999px; background: color-mix(in srgb, var(--muted) 32%, transparent); }
+  .cell .mk i.on { background: var(--primary); }
+  .cell .dot { position: absolute; top: .3125rem; right: .375rem; width: .3125rem; height: .3125rem; border-radius: 50%; background: var(--gold); }
+  .cal-legend { margin-top: .75rem; padding: 0 .25rem; font-size: .8125rem; color: var(--muted); }
+
+  /* Por cobrar */
+  .owed { margin-top: 1.5rem; }
+  .owed h2 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 560; }
+  .owed .lead { margin: .125rem 0 .625rem; font-size: .8125rem; color: var(--muted); }
+  .owed ul { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-card); }
+  .owed li { border-bottom: 1px solid var(--line); }
+  .owed li:last-child { border-bottom: 0; }
+  .owed li button {
+    display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .75rem;
+    background: var(--surface); padding: .75rem 1rem; text-align: left; font-size: .875rem;
+  }
+  .owed .amount { color: var(--gold); font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+  .owed .more { margin-top: .5rem; padding: 0 .5rem; font-size: .8125rem; color: var(--muted); }
+
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 95%, transparent);
+    padding: .75rem 1rem; padding-bottom: calc(.75rem + env(safe-area-inset-bottom, 0px));
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+  .bar-inner { margin: 0 auto; display: flex; max-width: 32rem; gap: .5rem; }
+  .capture {
+    display: flex; flex: 1; align-items: center; justify-content: center; gap: .5rem;
+    border-radius: 999px; background: var(--primary); padding: .75rem 0; font-size: .875rem; font-weight: 600; color: var(--primary-ink);
+  }
+  .capture:disabled { opacity: .6; }
+  .trash {
+    display: flex; width: 3rem; height: 3rem; align-items: center; justify-content: center;
+    border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--danger);
+  }
+
+  .overlay {
+    position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center;
+    background: rgba(0,0,0,.5); padding: 0 1rem 1.5rem; overflow-y: auto;
+  }
+  @media (min-width: 640px) { .overlay { align-items: center; } }
+  .dialog { width: 100%; max-width: 24rem; padding: 1.25rem; }
+  .dialog:focus { outline: none; }
+  .dialog h2 { font-family: var(--font-display); font-size: 1.5rem; font-weight: 560; }
+  .dialog p { margin-top: .25rem; font-size: .875rem; color: var(--muted); }
+  .dialog .shifts { margin-top: 1rem; }
+  .dialog .note { margin-top: .75rem; }
+  .dialog .actions { margin-top: 1rem; display: flex; gap: .5rem; }
+  .dialog .actions button { flex: 1; border-radius: 999px; padding: .75rem 0; font-size: .875rem; }
+  .dialog .stack { margin-top: 1rem; display: flex; flex-direction: column; gap: .5rem; }
+  .dialog .stack button {
+    display: flex; align-items: center; justify-content: center; gap: .5rem;
+    border-radius: 999px; padding: .75rem 0; font-size: .875rem;
+  }
+  .btn-cancel { background: var(--surface-2); font-weight: 500; }
+  .btn-danger { background: var(--danger); color: var(--on-danger); font-weight: 600; }
+  .btn-ok { background: var(--primary); color: var(--primary-ink); font-weight: 600; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); z-index: 30;
+    transform: translateX(-50%); max-width: calc(100% - 2rem);
+    border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--fg);
+    padding: .625rem 1.1rem; font-size: .875rem; box-shadow: 0 6px 24px rgba(0,0,0,.35);
+  }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="root"><div class="loading">Cargando registro…</div></div>
+<input type="file" id="restoreFile" accept="application/json,.json" hidden>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ───────────── Datos y utilidades ───────────── */
+  var DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+  var DIAS_CORTO = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"];
+  var PAGO_INICIAL = 70000;
+  var PAGO_MAX = 9999999;
+  var PAY_BASE = "2000-01-01";
+  var STORAGE_KEY = "turnos_registro_v2";
+  var RANGE_BACK = 400;   // días hacia atrás que se pueden consultar
+  var RANGE_FWD = 7;      // días hacia adelante
+  var RE_ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+  var TIPOS = {
+    semana:   { nombre: "Semana",   esta: "esta semana",   siguientes: "las siguientes", volver: "Volver a esta semana" },
+    quincena: { nombre: "Quincena", esta: "esta quincena", siguientes: "las siguientes", volver: "Volver a esta quincena" },
+    mes:      { nombre: "Mes",      esta: "este mes",      siguientes: "los siguientes", volver: "Volver a este mes" }
+  };
+  var VISTAS = ["semana", "quincena", "mes"];
+
+  function emptyDay() { return { morning: false, afternoon: false, note: "" }; }
+  function emptyDays() { return DIAS.map(emptyDay); }
+  function pad2(n) { return String(n).padStart(2, "0"); }
+
+  function bogotaToday() {
+    var s = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(new Date());
+    var p = s.split("-").map(Number);
+    return new Date(p[0], p[1] - 1, p[2]);
+  }
+  function mondayOf(date) {
+    var day = date.getDay();
+    var diff = day === 0 ? -6 : 1 - day;
+    var m = new Date(date);
+    m.setDate(date.getDate() + diff);
+    m.setHours(0, 0, 0, 0);
+    return m;
+  }
+  function isoDate(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+  function parseIso(iso) {
+    var p = iso.split("-").map(Number);
+    return new Date(p[0], p[1] - 1, p[2]);
+  }
+  function addDays(d, n) { var x = new Date(d); x.setDate(d.getDate() + n); return x; }
+  function dayIdx(date) { var g = date.getDay(); return g === 0 ? 6 : g - 1; }
+
+  function shiftCount(day) { return Number(day.morning) + Number(day.afternoon); }
+
+  var copFmt = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
+  var shortFmt = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short" });
+  var fullFmt = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", year: "numeric" });
+  var monthFmt = new Intl.DateTimeFormat("es-CO", { month: "long" });
+  function formatCop(v) { return copFmt.format(v) + " COP"; }
+  function formatShort(d) { return shortFmt.format(d); }
+  function monthName(d) { var s = monthFmt.format(d); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  /* ───────────── Normalización y almacenamiento ───────────── */
+  function cleanPay(v) {
+    return typeof v === "number" && isFinite(v) && v >= 0 ? Math.min(Math.round(v), PAGO_MAX) : null;
+  }
+  function byFrom(a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; }
+
+  // Acepta datos de versiones anteriores (solo "pay") y de la actual (payHistory).
+  function normalizeStore(src) {
+    src = src && typeof src === "object" ? src : {};
+
+    var weeks = {};
+    if (src.weeks && typeof src.weeks === "object") {
+      Object.keys(src.weeks).forEach(function (id) {
+        var days = src.weeks[id];
+        if (!RE_ISO.test(id) || !Array.isArray(days) || days.length !== 7) return;
+        var clean = days.map(function (d) {
+          return {
+            morning: Boolean(d && d.morning),
+            afternoon: Boolean(d && d.afternoon),
+            note: d && typeof d.note === "string" ? d.note.slice(0, 120) : ""
+          };
+        });
+        var used = clean.some(function (d) { return d.morning || d.afternoon || d.note; });
+        if (used) weeks[id] = clean;
+      });
+    }
+
+    var hist = [];
+    if (Array.isArray(src.payHistory)) {
+      src.payHistory.forEach(function (e) {
+        var pay = e ? cleanPay(e.pay) : null;
+        if (e && typeof e.from === "string" && RE_ISO.test(e.from) && pay !== null) hist.push({ from: e.from, pay: pay });
+      });
+      hist.sort(byFrom);
+      hist = hist.filter(function (e, i) { return i === hist.length - 1 || hist[i + 1].from !== e.from; });
+    }
+    if (!hist.length) {
+      var legacy = cleanPay(src.pay);
+      hist.push({ from: PAY_BASE, pay: legacy !== null ? legacy : PAGO_INICIAL });
+    } else if (hist[0].from > PAY_BASE) {
+      hist.unshift({ from: PAY_BASE, pay: hist[0].pay });
+    }
+
+    var paid = {};
+    if (src.paid && typeof src.paid === "object") {
+      Object.keys(src.paid).forEach(function (k) {
+        var v = src.paid[k];
+        if (/^(semana|quincena|mes):[\d-]+$/.test(k) && typeof v === "string" && RE_ISO.test(v)) paid[k] = v;
+      });
+    }
+
+    return {
+      theme: src.theme === "claro" ? "claro" : "oscuro",
+      view: src.view === "quincena" || src.view === "mes" ? src.view : "semana",
+      weeks: weeks,
+      payHistory: hist,
+      paid: paid,
+      lastBackup: typeof src.lastBackup === "string" && RE_ISO.test(src.lastBackup) ? src.lastBackup : ""
+    };
+  }
+
+  function loadStore() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      return normalizeStore(raw ? JSON.parse(raw) : {});
+    } catch (e) {
+      return normalizeStore({});
+    }
+  }
+  function saveStore() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        v: 3,
+        pay: payFor(isoDate(bogotaToday())), // compatibilidad con versiones anteriores
+        theme: store.theme,
+        view: store.view,
+        payHistory: store.payHistory,
+        weeks: store.weeks,
+        paid: store.paid,
+        lastBackup: store.lastBackup
+      }));
+    } catch (e) { /* almacenamiento no disponible */ }
+  }
+
+  /* ───────────── Estado ───────────── */
+  var store = loadStore();
+  var anchor = isoDate(bogotaToday());   // un día cualquiera dentro del periodo que se está viendo
+  var dialog = null;                     // null | "clear" | "day" | "backup" | "restore"
+  var dialogFresh = false;
+  var editDate = null;
+  var pendingRestore = null;
+  var payDraft = "";
+  var payEditing = false;
+  var capturing = false;
+  var toastTimer = null;
+
+  function applyTheme() {
+    document.documentElement.dataset.tema = store.theme;
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", store.theme === "claro" ? "#f4f1ea" : "#0c1210");
+  }
+
+  /* ───────────── Días y pago ───────────── */
+  function dayAt(date) {
+    var w = store.weeks[isoDate(mondayOf(date))];
+    return w ? w[dayIdx(date)] : emptyDay();
+  }
+  function dayForWrite(date) {
+    var id = isoDate(mondayOf(date));
+    if (!store.weeks[id]) store.weeks[id] = emptyDays();
+    return store.weeks[id][dayIdx(date)];
+  }
+
+  // El pago se guarda por fecha de inicio de vigencia: cambiarlo no altera lo ya cobrado.
+  function payFor(iso) {
+    var h = store.payHistory, p = h[0].pay;
+    for (var i = 0; i < h.length; i++) {
+      if (h[i].from <= iso) p = h[i].pay; else break;
+    }
+    return p;
+  }
+  function setPayRange(startIso, endIso, value) {
+    var endNext = endIso ? isoDate(addDays(parseIso(endIso), 1)) : null;
+    var after = endNext ? payFor(endNext) : null;
+    var h = store.payHistory.filter(function (e) {
+      return e.from < startIso || (endNext !== null && e.from > endNext);
+    });
+    h.push({ from: startIso, pay: value });
+    if (endNext) h.push({ from: endNext, pay: after });
+    h.sort(byFrom);
+    var out = [];
+    h.forEach(function (e) { if (!out.length || out[out.length - 1].pay !== e.pay) out.push(e); });
+    store.payHistory = out;
+  }
+
+  /* ───────────── Periodos ───────────── */
+  function periodOf(type, date) {
+    var y = date.getFullYear(), m = date.getMonth(), s, e, id, half = 0;
+    if (type === "semana") {
+      s = mondayOf(date); e = addDays(s, 6); id = isoDate(s);
+    } else if (type === "quincena") {
+      half = date.getDate() <= 15 ? 1 : 2;
+      s = new Date(y, m, half === 1 ? 1 : 16);
+      e = half === 1 ? new Date(y, m, 15) : new Date(y, m + 1, 0);
+      id = y + "-" + pad2(m + 1) + "-" + half;
+    } else {
+      s = new Date(y, m, 1); e = new Date(y, m + 1, 0); id = y + "-" + pad2(m + 1);
+    }
+    return { type: type, id: id, start: s, end: e, half: half };
+  }
+  function shiftPeriod(p, dir) {
+    return dir > 0 ? periodOf(p.type, addDays(p.end, 1)) : periodOf(p.type, addDays(p.start, -1));
+  }
+  function periodKey(p) { return p.type + ":" + p.id; }
+  function periodInRange(p) {
+    var t = bogotaToday();
+    return isoDate(p.end) >= isoDate(addDays(t, -RANGE_BACK)) && isoDate(p.start) <= isoDate(addDays(t, RANGE_FWD));
+  }
+  function periodHas(p, iso) { return isoDate(p.start) <= iso && iso <= isoDate(p.end); }
+  function eachDay(p, fn) {
+    var d = new Date(p.start), endIso = isoDate(p.end), guard = 0;
+    while (isoDate(d) <= endIso && guard++ < 40) { fn(d, isoDate(d)); d = addDays(d, 1); }
+  }
+  function periodStats(p) {
+    var s = { shifts: 0, worked: 0, money: 0, days: 0, pays: [] }, seen = {};
+    eachDay(p, function (d, iso) {
+      var c = shiftCount(dayAt(d)), pay = payFor(iso);
+      s.days++; s.shifts += c; if (c > 0) s.worked++; s.money += c * pay;
+      if (!seen[pay]) { seen[pay] = 1; s.pays.push(pay); }
+    });
+    return s;
+  }
+  function rangeText(p) {
+    if (p.type === "quincena") return p.start.getDate() + " – " + formatShort(p.end);
+    return formatShort(p.start) + " – " + formatShort(p.end);
+  }
+  function periodLabel(p, isCurrent) {
+    var big, small, tipo = TIPOS[p.type], today = bogotaToday();
+    if (p.type === "mes") {
+      big = monthName(p.start) + " " + p.start.getFullYear();
+      small = isCurrent ? tipo.esta.charAt(0).toUpperCase() + tipo.esta.slice(1) : "Otro mes";
+    } else {
+      big = rangeText(p);
+      if (isCurrent) small = tipo.esta.charAt(0).toUpperCase() + tipo.esta.slice(1);
+      else if (p.type === "quincena") small = (p.half === 1 ? "Primera" : "Segunda") + " quincena de " + p.start.getFullYear();
+      else small = "Otra semana" + (p.start.getFullYear() !== today.getFullYear() ? " de " + p.start.getFullYear() : "");
+    }
+    return { big: big, small: small };
+  }
+  function currentPeriod() { return periodOf(store.view, parseIso(anchor)); }
+
+  // Fecha de referencia para mostrar el pago del periodo en el campo editable
+  function refIso(p) {
+    var t = isoDate(bogotaToday()), s = isoDate(p.start), e = isoDate(p.end);
+    return t < s ? s : (t > e ? e : t);
+  }
+  // Periodo actual o futuro: el cambio vale de aquí en adelante. Periodo pasado: solo ese periodo.
+  function applyPay(p, value) {
+    var s = isoDate(p.start), e = isoDate(p.end), t = isoDate(bogotaToday());
+    setPayRange(s, e >= t ? null : e, value);
+  }
+
+  // Periodos ya terminados, con turnos y sin marca de pago
+  function owedList(type, todayIso) {
+    var out = [], p = periodOf(type, addDays(bogotaToday(), -RANGE_BACK)), guard = 0;
+    while (isoDate(p.end) < todayIso && guard++ < 80) {
+      var st = periodStats(p);
+      if (st.money > 0 && !store.paid[periodKey(p)]) out.push({ p: p, money: st.money });
+      p = shiftPeriod(p, 1);
+    }
+    return out;
+  }
+
+  /* ───────────── Iconos (Lucide) ───────────── */
+  function icon(inner, cls) {
+    return '<svg class="icon ' + (cls || "") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>";
+  }
+  var ICONS = {
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    left: '<path d="m15 18-6-6 6-6"/>',
+    right: '<path d="m9 18 6-6-6-6"/>',
+    sunrise: '<path d="M12 2v8"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m8 6 4-4 4 4"/><path d="M16 18a4 4 0 0 0-8 0"/>',
+    sunset: '<path d="M12 10V2"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m16 6-4 4-4-4"/><path d="M16 18a4 4 0 0 0-8 0"/>',
+    range: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M3 10h18M8 2v4M17 14h-6M13 18H7M7 14h.01M17 18h.01"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>'
+  };
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  /* ───────────── Render ───────────── */
+  var root = document.getElementById("root");
+
+  function focusSelector() {
+    var a = document.activeElement;
+    if (!a || a === document.body || a.tagName === "INPUT" || !root.contains(a)) return null;
+    var attrs = ["data-shift", "data-day", "data-view", "data-action", "data-anchor"];
+    for (var i = 0; i < attrs.length; i++) {
+      if (a.hasAttribute(attrs[i])) return "[" + attrs[i] + '="' + a.getAttribute(attrs[i]) + '"]';
+    }
+    return null;
+  }
+
+  function render() {
+    applyTheme();
+    var today = bogotaToday(), todayIso = isoDate(today);
+    var p = currentPeriod();
+    if (!periodInRange(p)) { anchor = todayIso; p = currentPeriod(); }
+    var tipo = TIPOS[store.view];
+    var isCurrent = periodHas(p, todayIso);
+    var st = periodStats(p);
+    var lbl = periodLabel(p, isCurrent);
+    var canPrev = periodInRange(shiftPeriod(p, -1));
+    var canNext = periodInRange(shiftPeriod(p, 1));
+    var paidOn = store.paid[periodKey(p)];
+    if (!payEditing) payDraft = String(payFor(refIso(p)));
+
+    var h = "";
+    h += '<main class="app" id="captureRoot">';
+
+    h += '<header class="header"><div>' +
+         '<p class="eyebrow">Registro de trabajo</p><h1 class="title">Turnos</h1></div>' +
+         '<div class="header-actions">' +
+         '<button type="button" class="round bordered" data-action="backup" aria-label="Respaldo de datos">' + icon(ICONS.download) + "</button>" +
+         '<button type="button" class="round bordered" data-action="theme" aria-label="' +
+         (store.theme === "oscuro" ? "Cambiar a tema claro" : "Cambiar a tema oscuro") + '">' +
+         icon(store.theme === "oscuro" ? ICONS.sun : ICONS.moon) + "</button></div></header>";
+
+    h += '<div class="views" role="group" aria-label="Periodo de registro">' +
+         VISTAS.map(function (t) {
+           return '<button type="button" class="view-btn" data-view="' + t + '" aria-pressed="' + (store.view === t ? "true" : "false") + '">' + TIPOS[t].nombre + "</button>";
+         }).join("") + "</div>";
+
+    h += '<section class="card week-card"><div class="week-nav">' +
+         '<button type="button" class="round soft" data-action="prev" aria-label="' + tipo.nombre + ' anterior"' + (canPrev ? "" : " disabled") + '>' + icon(ICONS.left) + "</button>" +
+         '<div class="center"><p class="week-range">' + esc(lbl.big) + '</p><p class="small muted">' + esc(lbl.small) + "</p></div>" +
+         '<button type="button" class="round soft" data-action="next" aria-label="' + tipo.nombre + ' siguiente"' + (canNext ? "" : " disabled") + '>' + icon(ICONS.right) + "</button></div>";
+    if (!isCurrent) {
+      h += '<button type="button" class="back-btn" data-action="today">' + icon(ICONS.range, "sm") + tipo.volver + "</button>";
+    }
+    h += "</section>";
+
+    h += '<section class="stats">' +
+         stat("Turnos", st.shifts + "/" + st.days * 2, false) +
+         stat("Días", st.worked + "/" + st.days, false) +
+         stat("Ganancia", formatCop(st.money), true) + "</section>";
+
+    var hint;
+    if (st.pays.length > 1) hint = "Este periodo tiene más de un valor de pago. Si lo cambias, quedará uno solo.";
+    else if (isoDate(p.end) >= todayIso) hint = "Aplica a " + tipo.esta + " y a " + tipo.siguientes + ".";
+    else hint = "Solo cambia " + tipo.esta + ".";
+
+    h += '<label class="card pay"><span class="small muted">Pago por turno</span><span class="right">' +
+         '<input id="payInput" inputmode="numeric" aria-label="Pago por turno en pesos" value="' + esc(payDraft) + '">' +
+         '<span class="small muted">COP</span></span></label>' +
+         '<p class="pay-hint">' + hint + "</p>";
+
+    h += '<button type="button" class="paid-btn" data-action="paid" aria-pressed="' + (paidOn ? "true" : "false") + '"' +
+         (paidOn ? ' aria-label="Pagado el ' + formatShort(parseIso(paidOn)) + '. Toca para quitar la marca"' : "") + ">" +
+         icon(ICONS.check, "sm") + (paidOn ? "Pagado el " + formatShort(parseIso(paidOn)) : "Marcar como pagado") + "</button>";
+
+    if (store.view === "semana") {
+      h += '<ul class="days">';
+      eachDay(p, function (date, iso) {
+        var day = dayAt(date), count = shiftCount(day);
+        h += '<li class="card day">' +
+             '<div class="day-head"><div><h2 class="day-name">' + DIAS[dayIdx(date)] + '</h2><p class="small muted">' + formatShort(date) + "</p></div>" +
+             '<p class="day-money' + (count > 0 ? " on" : " muted") + '">' + formatCop(count * payFor(iso)) + "</p></div>" +
+             '<div class="shifts">' +
+             shiftBtn(iso, "morning", "Mañana", ICONS.sunrise, day.morning) +
+             shiftBtn(iso, "afternoon", "Tarde", ICONS.sunset, day.afternoon) + "</div>" +
+             '<input class="note" data-note="' + iso + '" placeholder="Nota del día" maxlength="120" aria-label="Nota del ' + DIAS[dayIdx(date)].toLowerCase() + '" value="' + esc(day.note) + '">' +
+             "</li>";
+      });
+      h += "</ul>";
+    } else {
+      h += calendarHtml(p, todayIso);
+    }
+
+    var owed = owedList(store.view, todayIso);
+    if (owed.length) {
+      var shown = owed.slice(-5).reverse();
+      h += '<section class="owed"><h2>Por cobrar</h2><p class="lead">Periodos terminados con turnos y sin marca de pago.</p><ul>';
+      shown.forEach(function (o) {
+        var ol = periodLabel(o.p, false);
+        h += '<li><button type="button" data-action="goto" data-anchor="' + isoDate(o.p.start) + '">' +
+             "<span>" + esc(ol.big) + '<br><span class="small muted">' + esc(ol.small) + "</span></span>" +
+             '<span class="amount">' + formatCop(o.money) + "</span></button></li>";
+      });
+      h += "</ul>";
+      if (owed.length > shown.length) h += '<p class="more">Y ' + (owed.length - shown.length) + " más anteriores.</p>";
+      h += "</section>";
+    }
+
+    h += '<div class="bar"><div class="bar-inner">' +
+         '<button type="button" class="capture" data-action="capture"' + (capturing ? " disabled" : "") + ">" +
+         icon(ICONS.camera, "sm") + (capturing ? "Generando…" : "Tomar Capture") + "</button>" +
+         '<button type="button" class="trash" data-action="clear-ask" aria-label="Vaciar ' + tipo.esta + '">' + icon(ICONS.trash) + "</button>" +
+         "</div></div>";
+
+    if (dialog === "clear") {
+      h += overlay("dlgTitle",
+           "<h2 id=\"dlgTitle\">¿Vaciar " + tipo.esta + "?</h2>" +
+           "<p>Se borran las marcas, las notas y la marca de pago de " + esc(lbl.big) + ". Lo que está fuera de este periodo se queda.</p>" +
+           '<div class="actions"><button type="button" class="btn-cancel" data-action="dialog-close">Cancelar</button>' +
+           '<button type="button" class="btn-danger" data-action="clear-do">Vaciar</button></div>');
+    } else if (dialog === "day" && editDate) {
+      var ed = parseIso(editDate), eday = dayAt(ed), ecount = shiftCount(eday), epay = payFor(editDate);
+      h += overlay("dlgTitle",
+           '<h2 id="dlgTitle">' + DIAS[dayIdx(ed)] + " " + formatShort(ed) + "</h2>" +
+           "<p>" + formatCop(ecount * epay) + " (" + formatCop(epay) + " por turno)</p>" +
+           '<div class="shifts">' +
+           shiftBtn(editDate, "morning", "Mañana", ICONS.sunrise, eday.morning) +
+           shiftBtn(editDate, "afternoon", "Tarde", ICONS.sunset, eday.afternoon) + "</div>" +
+           '<input class="note" data-note="' + editDate + '" placeholder="Nota del día" maxlength="120" aria-label="Nota del día" value="' + esc(eday.note) + '">' +
+           '<div class="actions"><button type="button" class="btn-ok" data-action="dialog-close">Listo</button></div>');
+    } else if (dialog === "backup") {
+      h += overlay("dlgTitle",
+           '<h2 id="dlgTitle">Respaldo</h2>' +
+           "<p>Tus datos se guardan solo en este dispositivo. Si borras los datos del navegador o cambias de teléfono, se pierden. Guarda un archivo de respaldo para recuperarlos.</p>" +
+           '<div class="stack">' +
+           '<button type="button" class="btn-ok" data-action="backup-save">' + icon(ICONS.download, "sm") + "Guardar respaldo</button>" +
+           '<button type="button" class="btn-cancel" data-action="backup-restore">' + icon(ICONS.upload, "sm") + "Restaurar desde un archivo</button>" +
+           '<button type="button" class="btn-cancel" data-action="dialog-close">Cerrar</button></div>' +
+           "<p>" + (store.lastBackup ? "Último respaldo: " + fullFmt.format(parseIso(store.lastBackup)) + "." : "Aún no has guardado ningún respaldo.") + "</p>");
+    } else if (dialog === "restore" && pendingRestore) {
+      h += overlay("dlgTitle",
+           '<h2 id="dlgTitle">¿Restaurar este respaldo?</h2>' +
+           "<p>El respaldo" + (pendingRestore.exportedAt ? " del " + fullFmt.format(parseIso(pendingRestore.exportedAt)) : "") + " tiene " +
+           pendingRestore.shifts + " turnos en " + pendingRestore.weeks + " semanas. Reemplaza todo lo que hay ahora en este dispositivo y no se puede deshacer. Si quieres conservar lo actual, guarda un respaldo antes.</p>" +
+           '<div class="actions"><button type="button" class="btn-cancel" data-action="dialog-close">Cancelar</button>' +
+           '<button type="button" class="btn-danger" data-action="restore-do">Restaurar</button></div>');
+    }
+
+    h += "</main>";
+
+    var focusSel = focusSelector();
+    root.innerHTML = h;
+    document.body.style.overflow = dialog ? "hidden" : "";
+
+    if (dialog && dialogFresh) {
+      dialogFresh = false;
+      var dlg = root.querySelector(".dialog");
+      if (dlg) dlg.focus({ preventScroll: true });
+    } else if (focusSel) {
+      try {
+        var el = root.querySelector(focusSel);
+        if (el) el.focus({ preventScroll: true });
+      } catch (e) { /* selector no válido */ }
+    }
+  }
+
+  function overlay(labelId, inner) {
+    return '<div class="overlay"><div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="' + labelId + '" tabindex="-1">' + inner + "</div></div>";
+  }
+  function stat(label, value, hi) {
+    return '<div class="stat"><p class="label">' + label + '</p><p class="value' + (hi ? " gold" : "") + '">' + esc(value) + "</p></div>";
+  }
+  function shiftBtn(iso, key, label, ic, on) {
+    return '<button type="button" class="shift" aria-pressed="' + (on ? "true" : "false") + '" data-shift="' + iso + ":" + key + '">' +
+           icon(ic, "sm") + label + "</button>";
+  }
+
+  function calendarHtml(p, todayIso) {
+    var h = '<section class="card cal" aria-label="Calendario de ' + TIPOS[p.type].esta.replace(/^(este|esta) /, "") + '">';
+    h += '<div class="cal-head" aria-hidden="true">' + DIAS_CORTO.map(function (s) { return "<span>" + s + "</span>"; }).join("") + '</div><div class="cal-grid">';
+    for (var i = 0; i < dayIdx(p.start); i++) h += '<span class="cell blank" aria-hidden="true"></span>';
+    eachDay(p, function (d, iso) {
+      var day = dayAt(d), cnt = shiftCount(day);
+      var what = cnt === 0 ? "sin turnos" : cnt === 2 ? "mañana y tarde" : (day.morning ? "mañana" : "tarde");
+      h += '<button type="button" class="cell' + (cnt > 0 ? " worked" : "") + (iso === todayIso ? " today" : "") + '" data-day="' + iso + '" aria-label="' +
+           DIAS[dayIdx(d)] + " " + formatShort(d) + ": " + what + (day.note ? ", con nota" : "") + '">' +
+           '<span class="num">' + d.getDate() + "</span>" +
+           '<span class="mk"><i class="' + (day.morning ? "on" : "") + '"></i><i class="' + (day.afternoon ? "on" : "") + '"></i></span>' +
+           (day.note ? '<span class="dot"></span>' : "") + "</button>";
+    });
+    h += '</div><p class="cal-legend">Arriba la mañana, abajo la tarde. El punto dorado marca un día con nota. Toca un día para editarlo.</p></section>';
+    return h;
+  }
+
+  /* ───────────── Eventos ───────────── */
+  function go(offset) {
+    var n = shiftPeriod(currentPeriod(), offset);
+    if (!periodInRange(n)) return;
+    anchor = isoDate(n.start);
+    render();
+  }
+
+  function setView(type) {
+    if (VISTAS.indexOf(type) < 0 || type === store.view) return;
+    var todayIso = isoDate(bogotaToday());
+    if (periodHas(currentPeriod(), todayIso)) anchor = todayIso;
+    store.view = type;
+    saveStore();
+    render();
+  }
+
+  function openDialog(name) { dialog = name; dialogFresh = true; render(); }
+  function closeDialog() { dialog = null; editDate = null; pendingRestore = null; render(); }
+
+  function commitPay() {
+    if (!payEditing) return;
+    payEditing = false;
+    var p = currentPeriod();
+    var digits = payDraft.replace(/\D/g, "");
+    var value = digits === "" ? 0 : Math.min(Number(digits), PAGO_MAX);
+    if (value !== payFor(refIso(p))) { applyPay(p, value); saveStore(); }
+    render();
+  }
+
+  function togglePaid() {
+    var p = currentPeriod(), k = periodKey(p);
+    if (store.paid[k]) { delete store.paid[k]; toast("Marca de pago quitada"); }
+    else { store.paid[k] = isoDate(bogotaToday()); toast("Marcado como pagado"); }
+    saveStore();
+    render();
+  }
+
+  function clearPeriod() {
+    var p = currentPeriod();
+    eachDay(p, function (d) {
+      var w = store.weeks[isoDate(mondayOf(d))];
+      if (w) w[dayIdx(d)] = emptyDay();
+    });
+    delete store.paid[periodKey(p)];
+    dialog = null;
+    saveStore();
+    render();
+  }
+
+  root.addEventListener("click", function (e) {
+    var shiftEl = e.target.closest("[data-shift]");
+    if (shiftEl) {
+      var parts = shiftEl.getAttribute("data-shift").split(":");
+      var day = dayForWrite(parseIso(parts[0]));
+      if (parts[1] === "morning" || parts[1] === "afternoon") day[parts[1]] = !day[parts[1]];
+      saveStore();
+      render();
+      return;
+    }
+    var dayEl = e.target.closest("[data-day]");
+    if (dayEl) { editDate = dayEl.getAttribute("data-day"); openDialog("day"); return; }
+    var viewEl = e.target.closest("[data-view]");
+    if (viewEl) { setView(viewEl.getAttribute("data-view")); return; }
+    if (e.target.classList.contains("overlay")) { closeDialog(); return; }
+
+    var el = e.target.closest("[data-action]");
+    if (!el) return;
+    switch (el.getAttribute("data-action")) {
+      case "theme":
+        store.theme = store.theme === "oscuro" ? "claro" : "oscuro";
+        saveStore(); render(); break;
+      case "prev": go(-1); break;
+      case "next": go(1); break;
+      case "today": anchor = isoDate(bogotaToday()); render(); break;
+      case "goto":
+        anchor = el.getAttribute("data-anchor");
+        render();
+        window.scrollTo(0, 0);
+        break;
+      case "paid": togglePaid(); break;
+      case "clear-ask": openDialog("clear"); break;
+      case "clear-do": clearPeriod(); break;
+      case "dialog-close": closeDialog(); break;
+      case "backup": openDialog("backup"); break;
+      case "backup-save": exportBackup(); break;
+      case "backup-restore": document.getElementById("restoreFile").click(); break;
+      case "restore-do": restoreNow(); break;
+      case "capture": takeCapture(); break;
+    }
+  });
+
+  root.addEventListener("input", function (e) {
+    var t = e.target;
+    if (t.id === "payInput") {
+      payDraft = t.value.replace(/[^\d]/g, "");
+      if (t.value !== payDraft) t.value = payDraft;
+      return;
+    }
+    if (t.hasAttribute("data-note")) {
+      dayForWrite(parseIso(t.getAttribute("data-note"))).note = t.value;
+      saveStore();
+    }
+  });
+
+  root.addEventListener("focusin", function (e) {
+    if (e.target.id === "payInput") payEditing = true;
+  });
+  root.addEventListener("focusout", function (e) {
+    if (e.target.id === "payInput") commitPay();
+  });
+  root.addEventListener("keydown", function (e) {
+    if (e.target.id === "payInput" && e.key === "Enter") e.target.blur();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && dialog) closeDialog();
+  });
+
+  /* ───────────── Avisos y descarga de archivos ───────────── */
+  function toast(msg) {
+    var old = document.querySelector(".toast");
+    if (old) old.remove();
+    var t = document.createElement("div");
+    t.className = "toast";
+    t.setAttribute("role", "status");
+    t.textContent = msg;
+    document.body.appendChild(t);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.remove(); }, 2800);
+  }
+
+  function saveBlob(blob, filename, okMsg, failMsg, onSaved) {
+    var done = function () { toast(okMsg); if (onSaved) onSaved(); };
+    var direct = function () {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      done();
+    };
+    var viaRuntime = (window.claude && typeof window.claude.use === "function")
+      ? window.claude.use("downloads") : Promise.resolve(null);
+    Promise.resolve(viaRuntime).catch(function () { return null; }).then(function (dl) {
+      if (!dl) { direct(); return; }
+      dl.save({ filename: filename, data: blob }).then(done).catch(function (err) {
+        if (err && err.code === "declined") return;
+        toast(failMsg);
+      });
+    });
+  }
+
+  /* ───────────── Respaldo ───────────── */
+  function exportBackup() {
+    var todayIso = isoDate(bogotaToday());
+    var payload = {
+      app: "turnos",
+      version: 3,
+      exportedAt: new Date().toISOString(),
+      data: { pay: payFor(todayIso), payHistory: store.payHistory, weeks: store.weeks, paid: store.paid }
+    };
+    var blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+    saveBlob(blob, "turnos-respaldo-" + todayIso + ".json", "Respaldo guardado", "No se pudo guardar el respaldo", function () {
+      store.lastBackup = todayIso;
+      saveStore();
+      render();
+    });
+  }
+
+  function parseBackup(text) {
+    var obj;
+    try { obj = JSON.parse(text); } catch (e) { return null; }
+    if (!obj || obj.app !== "turnos" || !obj.data || typeof obj.data !== "object") return null;
+    var s = normalizeStore(obj.data);
+    var weeks = 0, shifts = 0;
+    Object.keys(s.weeks).forEach(function (id) {
+      var n = s.weeks[id].reduce(function (a, d) { return a + shiftCount(d); }, 0);
+      if (n > 0) { weeks++; shifts += n; }
+    });
+    var at = typeof obj.exportedAt === "string" ? obj.exportedAt.slice(0, 10) : "";
+    return { store: s, weeks: weeks, shifts: shifts, exportedAt: RE_ISO.test(at) ? at : "" };
+  }
+
+  function restoreNow() {
+    if (!pendingRestore) return;
+    var s = pendingRestore.store;
+    s.theme = store.theme;
+    s.view = store.view;
+    s.lastBackup = store.lastBackup;
+    store = s;
+    pendingRestore = null;
+    dialog = null;
+    anchor = isoDate(bogotaToday());
+    saveStore();
+    render();
+    toast("Respaldo restaurado");
+  }
+
+  document.getElementById("restoreFile").addEventListener("change", function (e) {
+    var input = e.target, f = input.files && input.files[0];
+    if (!f) return;
+    if (f.size > 5 * 1024 * 1024) { input.value = ""; toast("El archivo no es un respaldo válido"); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      input.value = "";
+      var parsed = parseBackup(String(reader.result));
+      if (!parsed) { toast("El archivo no es un respaldo válido"); return; }
+      pendingRestore = parsed;
+      openDialog("restore");
+    };
+    reader.onerror = function () { input.value = ""; toast("No se pudo leer el archivo"); };
+    reader.readAsText(f);
+  });
+
+  /* ───────────── Tomar Capture (imagen simplificada del periodo) ───────────── */
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function fitText(ctx, text, maxW) {
+    if (ctx.measureText(text).width <= maxW) return text;
+    var s = text;
+    while (s.length > 1 && ctx.measureText(s + "…").width > maxW) s = s.slice(0, -1);
+    return s + "…";
+  }
+
+  function takeCapture() {
+    if (capturing) return;
+    capturing = true;
+    render();
+
+    var ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+    ready.then(function () {
+      var cs = getComputedStyle(document.documentElement);
+      var c = {
+        bg: cs.getPropertyValue("--bg").trim(),
+        surface: cs.getPropertyValue("--surface").trim(),
+        surface2: cs.getPropertyValue("--surface-2").trim(),
+        fg: cs.getPropertyValue("--fg").trim(),
+        muted: cs.getPropertyValue("--muted").trim(),
+        line: cs.getPropertyValue("--line").trim(),
+        primary: cs.getPropertyValue("--primary").trim(),
+        primaryInk: cs.getPropertyValue("--primary-ink").trim(),
+        gold: cs.getPropertyValue("--gold").trim()
+      };
+      var SANS = '"Outfit", system-ui, -apple-system, "Segoe UI", sans-serif';
+      var DISP = '"Fraunces", Georgia, serif';
+
+      var p = currentPeriod();
+      var st = periodStats(p);
+      var paidOn = store.paid[periodKey(p)];
+
+      // La semana muestra los 7 días; quincena y mes solo los días con turnos o nota
+      var rows = [];
+      eachDay(p, function (d, iso) {
+        var day = dayAt(d);
+        if (store.view === "semana" || shiftCount(day) > 0 || day.note) rows.push({ d: d, iso: iso, day: day });
+      });
+
+      var W = 720, PAD = 40, SCALE = 2;
+      var ROW = 68, ROW_NOTE = 92, EMPTY_H = 96;
+      var HEAD_H = 150, STATS_H = 110, FOOT_H = 70;
+      var rowsH = rows.length
+        ? rows.reduce(function (s, r) { return s + (r.day.note ? ROW_NOTE : ROW); }, 0)
+        : EMPTY_H;
+      var H = HEAD_H + STATS_H + rowsH + FOOT_H + 40;
+
+      var canvas = document.createElement("canvas");
+      canvas.width = W * SCALE;
+      canvas.height = H * SCALE;
+      var ctx = canvas.getContext("2d");
+      ctx.scale(SCALE, SCALE);
+      ctx.textBaseline = "alphabetic";
+
+      // Fondo
+      ctx.fillStyle = c.bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Encabezado
+      ctx.fillStyle = c.gold;
+      ctx.font = "500 15px " + SANS;
+      ctx.textAlign = "left";
+      ctx.fillText("REGISTRO DE TURNOS", PAD, 62);
+      var title = p.type === "mes" ? monthName(p.start) + " " + p.start.getFullYear() : TIPOS[p.type].nombre + " " + rangeText(p);
+      var size = 44;
+      ctx.fillStyle = c.fg;
+      ctx.font = "640 " + size + "px " + DISP;
+      while (size > 26 && ctx.measureText(title).width > W - PAD * 2) {
+        size -= 2;
+        ctx.font = "640 " + size + "px " + DISP;
+      }
+      ctx.fillText(title, PAD, 112);
+
+      // Resumen
+      var y = HEAD_H;
+      var gap = 14;
+      var bw = (W - PAD * 2 - gap * 2) / 3;
+      var boxes = [
+        ["Turnos", st.shifts + "/" + st.days * 2, false],
+        ["Días", st.worked + "/" + st.days, false],
+        ["Ganancia", formatCop(st.money), true]
+      ];
+      boxes.forEach(function (b, i) {
+        var x = PAD + i * (bw + gap);
+        roundRect(ctx, x, y, bw, 82, 16);
+        ctx.fillStyle = c.surface; ctx.fill();
+        ctx.strokeStyle = c.line; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = c.muted; ctx.font = "400 14px " + SANS; ctx.textAlign = "left";
+        ctx.fillText(b[0], x + 16, y + 28);
+        ctx.fillStyle = b[2] ? c.gold : c.fg;
+        ctx.font = "560 " + (b[2] ? 22 : 26) + "px " + DISP;
+        ctx.fillText(fitText(ctx, b[1], bw - 28), x + 16, y + 62);
+      });
+
+      // Tabla compacta
+      y = HEAD_H + STATS_H;
+      var tableTop = y;
+      roundRect(ctx, PAD, tableTop, W - PAD * 2, rowsH, 18);
+      ctx.fillStyle = c.surface; ctx.fill();
+      ctx.strokeStyle = c.line; ctx.stroke();
+
+      ctx.save();
+      roundRect(ctx, PAD, tableTop, W - PAD * 2, rowsH, 18);
+      ctx.clip();
+
+      if (!rows.length) {
+        ctx.textAlign = "center";
+        ctx.fillStyle = c.muted; ctx.font = "400 17px " + SANS;
+        ctx.fillText("Sin turnos registrados en este periodo", W / 2, tableTop + EMPTY_H / 2 + 6);
+      }
+
+      rows.forEach(function (r, i) {
+        var day = r.day;
+        var rh = day.note ? ROW_NOTE : ROW;
+        var cy = y + 42;
+
+        if (i > 0) {
+          ctx.strokeStyle = c.line; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(PAD, y + .5); ctx.lineTo(W - PAD, y + .5); ctx.stroke();
+        }
+
+        // Día + fecha
+        ctx.textAlign = "left";
+        ctx.fillStyle = c.fg; ctx.font = "560 22px " + DISP;
+        ctx.fillText(DIAS[dayIdx(r.d)], PAD + 20, cy);
+        ctx.fillStyle = c.muted; ctx.font = "400 13px " + SANS;
+        ctx.fillText(formatShort(r.d), PAD + 20, cy + 18);
+
+        // Chips de turno
+        var cx = PAD + 180;
+        ctx.font = "600 15px " + SANS;
+        [["Mañana", day.morning], ["Tarde", day.afternoon]].forEach(function (s) {
+          var cw = Math.ceil(ctx.measureText(s[0]).width) + 28;
+          roundRect(ctx, cx, y + 20, cw, 32, 10);
+          ctx.fillStyle = s[1] ? c.primary : c.surface2; ctx.fill();
+          ctx.fillStyle = s[1] ? c.primaryInk : c.muted;
+          ctx.textAlign = "center";
+          ctx.fillText(s[0], cx + cw / 2, y + 42);
+          cx += cw + 10;
+        });
+
+        // Ganancia del día
+        var cnt = shiftCount(day);
+        ctx.textAlign = "right";
+        ctx.fillStyle = cnt > 0 ? c.gold : c.muted;
+        ctx.font = (cnt > 0 ? "500" : "400") + " 17px " + SANS;
+        ctx.fillText(formatCop(cnt * payFor(r.iso)), W - PAD - 20, cy);
+
+        // Nota
+        if (day.note) {
+          ctx.textAlign = "left";
+          ctx.fillStyle = c.muted; ctx.font = "700 14px " + SANS;
+          ctx.fillText(fitText(ctx, day.note, W - PAD * 2 - 40), PAD + 20, y + 76);
+        }
+        y += rh;
+      });
+      ctx.restore();
+
+      // Pie
+      var footY = tableTop + rowsH + 38;
+      ctx.textAlign = "left";
+      ctx.fillStyle = c.muted; ctx.font = "400 14px " + SANS;
+      ctx.fillText(st.pays.length > 1 ? "Pago por turno: varios valores" : "Pago por turno: " + formatCop(st.pays[0]), PAD, footY);
+      if (paidOn) {
+        ctx.textAlign = "right";
+        ctx.fillStyle = c.gold; ctx.font = "600 14px " + SANS;
+        ctx.fillText("Pagado el " + formatShort(parseIso(paidOn)), W - PAD, footY);
+      }
+
+      canvas.toBlob(function (blob) {
+        capturing = false;
+        render();
+        if (!blob) { toast("No se pudo generar la captura"); return; }
+        saveBlob(blob, "turnos-" + p.type + "-" + p.id + ".png", "Captura guardada", "No se pudo guardar la captura");
+      }, "image/png");
+    }).catch(function () {
+      capturing = false;
+      render();
+      toast("No se pudo generar la captura");
+    });
+  }
+
+  /* ───────────── Inicio ───────────── */
+  saveStore();
+  render();
+})();
+</script>
+</body>
+</html>

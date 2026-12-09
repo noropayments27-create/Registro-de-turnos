@@ -116,7 +116,23 @@
   }
   .pay-hint { margin-bottom: 1rem; padding: 0 .5rem; font-size: .8125rem; color: var(--muted); }
 
-  .history-button { margin-bottom: 1rem; }
+  .rate-card { margin-bottom: .375rem; overflow: hidden; }
+  .rate-card .pay { margin-bottom: 0; }
+  .rate-lock {
+    display: block; width: 100%; border-top: 1px solid var(--line);
+    padding: .625rem .75rem; color: var(--primary); font-size: .875rem;
+  }
+  .report-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: 1rem; }
+  .report-actions .day-payment { margin-top: 0; padding: .625rem .375rem; }
+  .share-preview {
+    max-height: 45vh; overflow: auto; margin-top: .75rem; padding: .75rem;
+    color: var(--fg); background: var(--surface-2); border-radius: .75rem;
+    white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem;
+  }
+  .dialog .actions a {
+    flex: 1; border-radius: 999px; padding: .75rem .25rem; font-size: .875rem;
+    text-decoration: none; text-align: center;
+  }
   .rate-mode { margin-bottom: .5rem; }
   .rate-mode select, .date-field input {
     font: inherit; color: var(--fg); background: var(--surface-2); border: 1px solid var(--line);
@@ -408,6 +424,7 @@
 
     return {
       mode: src.mode === "day" ? "day" : "shift",
+      rateLocked: src.rateLocked === true,
       specialRates: specialRates,
       receipts: receipts,
       unpaidDates: unpaidDates,
@@ -432,7 +449,8 @@
   function saveStore() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        v: 6,
+        v: 7,
+        rateLocked: store.rateLocked,
         unpaidDates: store.unpaidDates,
         mode: store.mode,
         specialRates: store.specialRates,
@@ -615,6 +633,20 @@
     return rows;
   }
 
+  function pendingShareText(rows, mode) {
+    var lines = rows.map(function (row) {
+      var date = parseIso(row.iso);
+      var shifts = row.morning && row.afternoon ? "turno completo" : (row.morning ? "mañana" : "tarde");
+      var detail = mode === "day" ? "día trabajado (" + shifts + ")" : shifts;
+      return "• " + DIAS[dayIdx(date)] + " " + fullFmt.format(date) + ", " + detail +
+        " — " + formatCop(amountFor(row, row.rate, mode));
+    });
+    return ["Hola, buen día. Te comparto el detalle de los " +
+      (mode === "day" ? "días trabajados" : "turnos") + " pendientes de pago.", "",
+      lines.join("\n"), "", "*Total pendiente de pago · " + formatCop(receiptTotal(rows, mode)) + "*", "",
+      "Por favor, confírmame cuándo está previsto el pago. Gracias."].join("\n");
+  }
+
   function receiptTotal(rows, mode) {
     return rows.reduce(function (total, row) { return total + (row.excluded ? 0 : amountFor(row, row.rate, mode)); }, 0);
   }
@@ -683,6 +715,7 @@
     var canPrev = periodInRange(shiftPeriod(p, -1));
     var canNext = periodInRange(shiftPeriod(p, 1));
     var payment = paymentStatus(todayIso);
+    var outstanding = pendingRows(payment, todayIso);
     if (!payEditing) payDraft = String(payFor(refIso(p)));
 
     var h = "";
@@ -711,20 +744,22 @@
     h += "</section>";
 
     h += '<section class="stats">' +
-         (store.mode === "day" ? stat("Días trabajados", st.worked + "/" + st.days, false) :
-           stat("Turnos", st.shifts + "/" + st.days * 2, false)) +
-         stat("Ganancia por cobrar", formatCop(receiptTotal(pendingRows(payment, todayIso), store.mode)), true) + "</section>";
+         stat(countLabel(store.mode), countValue(st, store.mode), false) +
+         stat("Ganancia por cobrar", formatCop(receiptTotal(outstanding, store.mode)), true) + "</section>";
 
     var hint = isoDate(p.end) >= todayIso ? "Aplica a " + tipo.esta + " y a " + tipo.siguientes + "." : "Solo cambia " + tipo.esta + ".";
 
     h += '<label class="card pay rate-mode"><span class="small muted">Modalidad de cobro</span>' +
          '<select id="rateMode"><option value="shift"' + (store.mode === "shift" ? " selected" : "") + '>Por turno</option>' +
          '<option value="day"' + (store.mode === "day" ? " selected" : "") + '>Por día trabajado</option></select></label>' +
-         '<label class="card pay"><span class="small muted">Tarifa por día</span><span class="right">' +
-         '<input id="payInput" inputmode="numeric" aria-label="Tarifa por día en pesos" value="' + esc(payDraft) + '">' +
-         '<span class="small muted">COP</span></span></label>' +
-         '<p class="pay-hint">' + hint + "</p>" +
-         '<button type="button" class="day-payment history-button" data-action="receipts">Historial de cobros</button>';
+         '<div class="card rate-card"><label class="pay"><span class="small muted">Tarifa por día</span><span class="right">' +
+         '<input id="payInput" inputmode="numeric" aria-label="Tarifa por día en pesos" value="' + esc(payDraft) + '"' +
+         (store.rateLocked ? ' readonly' : '') + '><span class="small muted">COP</span></span></label>' +
+         '<button type="button" class="rate-lock" data-action="rate-lock">' +
+         (store.rateLocked ? "Desbloquear tarifa" : "Bloquear tarifa") + "</button></div>" +
+         '<p class="pay-hint">' + (store.rateLocked ? "La tarifa está bloqueada." : hint) + "</p>" +
+         '<div class="report-actions"><button type="button" class="day-payment history-button" data-action="receipts">Historial de cobros</button>' +
+         '<button type="button" class="day-payment" data-action="share">Compartir por WhatsApp</button></div>';
     h += calendarHtml(p, todayIso, payment);
 
     var owed = owedList(store.view, todayIso, payment);
@@ -779,6 +814,15 @@
       h += overlay("dlgTitle",
            '<h2 id="dlgTitle">Historial de cobros</h2>' + receiptsHtml() +
            '<div class="actions"><button type="button" class="btn-ok" data-action="dialog-close">Cerrar</button></div>');
+    } else if (dialog === "share") {
+      var message = outstanding.length ? pendingShareText(outstanding, store.mode) : "";
+      h += overlay("dlgTitle",
+           '<h2 id="dlgTitle">Compartir por WhatsApp</h2>' +
+           (message ? '<div class="share-preview" tabindex="0" aria-label="Vista previa del mensaje">' + esc(message) + '</div>' :
+             '<p>No hay días pendientes de pago para compartir.</p>') +
+           '<div class="actions"><button type="button" class="btn-cancel" data-action="dialog-close">Cerrar</button>' +
+           (message ? '<a class="btn-ok" href="https://wa.me/?text=' + esc(encodeURIComponent(message)) +
+             '" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>' : '') + '</div>');
     } else if (dialog === "backup") {
       h += overlay("dlgTitle",
            '<h2 id="dlgTitle">Respaldo</h2>' +
@@ -817,6 +861,10 @@
 
   function overlay(labelId, inner) {
     return '<div class="overlay"><div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="' + labelId + '" tabindex="-1">' + inner + "</div></div>";
+  }
+  function countLabel(mode) { return mode === "day" ? "Días trabajados" : "Turnos"; }
+  function countValue(stats, mode) {
+    return mode === "day" ? stats.worked + "/" + stats.days : stats.shifts + "/" + stats.days * 2;
   }
   function stat(label, value, hi) {
     return '<div class="stat"><p class="label">' + label + '</p><p class="value' + (hi ? " gold" : "") + '">' + esc(value) + "</p></div>";
@@ -970,13 +1018,15 @@
   }
 
   function commitPay() {
-    if (!payEditing) return;
+    if (!payEditing || store.rateLocked) return false;
     payEditing = false;
     var p = currentPeriod();
     var digits = payDraft.replace(/\D/g, "");
     var value = digits === "" ? 0 : Math.min(Number(digits), PAGO_MAX);
-    if (value !== payFor(refIso(p))) { applyPay(p, value); saveStore(); }
-    render();
+    if (value === payFor(refIso(p))) return false;
+    applyPay(p, value);
+    saveStore();
+    return true;
   }
 
   function togglePaid(iso) {
@@ -1068,6 +1118,12 @@
       case "dialog-close": closeDialog(); break;
       case "payment-back": backFromPayment(); break;
       case "receipts": openDialog("receipts"); break;
+      case "share": openDialog("share"); break;
+      case "rate-lock":
+        commitPay();
+        store.rateLocked = !store.rateLocked;
+        saveStore(); render();
+        break;
       case "day-free":
         if (dialog === "day" && editDate) {
           var day = dayForWrite(parseIso(editDate));
@@ -1135,7 +1191,7 @@
   root.addEventListener("input", function (e) {
     var t = e.target;
     if (t.name === "received") receivedDraft = t.value;
-    if (t.id === "payInput") {
+    if (t.id === "payInput" && !store.rateLocked) {
       payDraft = t.value.replace(/[^\d]/g, "");
       if (t.value !== payDraft) t.value = payDraft;
       return;
@@ -1149,10 +1205,16 @@
   });
 
   root.addEventListener("focusin", function (e) {
-    if (e.target.id === "payInput") payEditing = true;
+    if (e.target.id === "payInput" && !store.rateLocked) payEditing = true;
   });
   root.addEventListener("focusout", function (e) {
-    if (e.target.id === "payInput") commitPay();
+    if (e.target.id !== "payInput") {
+      if (e.target.matches('[data-action="rate-lock"]') && payEditing && commitPay()) render();
+      return;
+    }
+    if (e.relatedTarget && e.relatedTarget.matches('[data-action="rate-lock"]')) return;
+    if (commitPay()) render();
+    else if (!store.rateLocked) e.target.value = String(payFor(refIso(currentPeriod())));
   });
   root.addEventListener("keydown", function (e) {
     if (e.target.id === "payInput" && e.key === "Enter") e.target.blur();
@@ -1204,9 +1266,9 @@
     var todayIso = isoDate(localToday());
     var payload = {
       app: "turnos",
-      version: 6,
+      version: 7,
       exportedAt: new Date().toISOString(),
-      data: { pay: payFor(todayIso), payHistory: store.payHistory, weeks: store.weeks, paid: store.paid, paymentDates: store.paymentDates, unpaidDates: store.unpaidDates, receipts: store.receipts, mode: store.mode, specialRates: store.specialRates }
+      data: { pay: payFor(todayIso), payHistory: store.payHistory, weeks: store.weeks, paid: store.paid, paymentDates: store.paymentDates, unpaidDates: store.unpaidDates, receipts: store.receipts, mode: store.mode, specialRates: store.specialRates, rateLocked: store.rateLocked }
     };
     var blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
     saveBlob(blob, "turnos-respaldo-" + todayIso + ".json", "Respaldo guardado", "No se pudo guardar el respaldo", function () {
@@ -1303,9 +1365,10 @@
 
       var p = currentPeriod();
       var st = periodStats(p);
-      var paidOn = Object.keys(store.paymentDates).filter(function (iso) {
-        return periodHas(p, iso);
-      }).sort().pop() || store.paid[periodKey(p)];
+      var todayIso = isoDate(localToday());
+      var payment = paymentStatus(todayIso);
+      var mode = store.mode;
+      var balance = receiptTotal(pendingRows(payment, todayIso), mode);
 
       // La semana muestra los 7 días; quincena y mes solo los días con turnos o nota
       var rows = [];
@@ -1351,11 +1414,10 @@
       // Resumen
       var y = HEAD_H;
       var gap = 14;
-      var bw = (W - PAD * 2 - gap * 2) / 3;
+      var bw = (W - PAD * 2 - gap) / 2;
       var boxes = [
-        ["Turnos", st.shifts + "/" + st.days * 2, false],
-        ["Días", st.worked + "/" + st.days, false],
-        ["Ganancia", formatCop(st.money), true]
+        [countLabel(mode), countValue(st, mode), false],
+        ["Ganancia por cobrar", formatCop(balance), true]
       ];
       boxes.forEach(function (b, i) {
         var x = PAD + i * (bw + gap);
@@ -1406,7 +1468,7 @@
         // Chips de turno
         var cx = PAD + 180;
         ctx.font = "600 15px " + SANS;
-        var chips = day.free ? [["Libre", false]] : [["Mañana", day.morning], ["Tarde", day.afternoon]];
+        var chips = day.free ? [] : [["Mañana", day.morning], ["Tarde", day.afternoon]];
         chips.forEach(function (s) {
           var cw = Math.ceil(ctx.measureText(s[0]).width) + 28;
           roundRect(ctx, cx, y + 20, cw, 32, 10);
@@ -1422,7 +1484,13 @@
         ctx.textAlign = "right";
         ctx.fillStyle = cnt > 0 ? c.gold : c.muted;
         ctx.font = (cnt > 0 ? "500" : "400") + " 17px " + SANS;
-        ctx.fillText(formatCop(amountFor(day, rateFor(r.iso), store.mode)), W - PAD - 20, cy);
+        if (cnt > 0) ctx.fillText(formatCop(amountFor(day, rateFor(r.iso), mode)), W - PAD - 20, cy - 5);
+        var status = day.free ? "Día libre" : cnt === 0 ? "" :
+          r.iso > todayIso ? "Programado" : payment.paid(r.iso) ? "Pagado" : "Pendiente";
+        if (status) {
+          ctx.fillStyle = c.fg; ctx.font = "600 14px " + SANS;
+          ctx.fillText(status, W - PAD - 20, cnt > 0 ? cy + 15 : cy);
+        }
 
         // Nota
         if (!day.free && day.note) {
@@ -1439,11 +1507,7 @@
       ctx.textAlign = "left";
       ctx.fillStyle = c.muted; ctx.font = "400 14px " + SANS;
       ctx.fillText(st.pays.length > 1 ? "Tarifa " + rateLabel(store.mode) + ": varios valores" : "Tarifa " + rateLabel(store.mode) + ": " + formatCop(st.pays[0]), PAD, footY);
-      if (paidOn) {
-        ctx.textAlign = "right";
-        ctx.fillStyle = c.gold; ctx.font = "600 14px " + SANS;
-        ctx.fillText("Pago registrado: " + formatShort(parseIso(paidOn)), W - PAD, footY);
-      }
+
 
       canvas.toBlob(function (blob) {
         capturing = false;

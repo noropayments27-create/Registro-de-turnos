@@ -116,9 +116,7 @@
   }
   .pay-hint { margin-bottom: 1rem; padding: 0 .5rem; font-size: .8125rem; color: var(--muted); }
 
-  .cell.paid { outline: 2px solid var(--primary); outline-offset: -2px; }
-  .cell.paid.worked .num { color: var(--danger); text-decoration: line-through 2px; }
-  .cell.special .num::after { content: "•"; margin-left: .2em; color: var(--gold); font-size: .7em; }
+  .history-button { margin-bottom: 1rem; }
   .rate-mode { margin-bottom: .5rem; }
   .rate-mode select, .date-field input {
     font: inherit; color: var(--fg); background: var(--surface-2); border: 1px solid var(--line);
@@ -159,18 +157,45 @@
   .cal-head { margin-bottom: .375rem; }
   .cal-head span { text-align: center; font-size: .6875rem; color: var(--muted); }
   .cell {
-    position: relative; display: flex; min-height: 3.5rem; flex-direction: column; align-items: stretch; justify-content: space-between;
-    gap: .25rem; padding: .4375rem .3125rem .4375rem; border-radius: .75rem; background: var(--surface-2); color: var(--fg); text-align: center;
+    position: relative; display: flex; min-height: 4rem; flex-direction: column; align-items: stretch; justify-content: space-between;
+    gap: .25rem; padding: 1.125rem .3125rem .4375rem; border-radius: .75rem; background: var(--surface-2); color: var(--fg); text-align: center;
   }
   .cell.worked { background: color-mix(in srgb, var(--primary) 16%, var(--surface-2)); }
+  .cell.free { border: 1px dashed var(--muted); }
+  .cell .free-label { font-size: .625rem; color: var(--muted); }
+  .cell.paid { background: var(--danger); color: var(--on-danger); }
+  .cell.paid .num { text-decoration: line-through 2px; }
+  .cell.paid .mk i { background: color-mix(in srgb, var(--on-danger) 25%, transparent); }
+  .cell.paid .mk i.on { background: var(--on-danger); }
+  .cell.paid .special-tag { background: var(--on-danger); color: var(--danger); }
+  .cell.paid .dot { background: var(--on-danger); }
   .cell.today { box-shadow: inset 0 0 0 1.5px var(--gold); }
   .cell.blank { visibility: hidden; }
   .cell .num { font-family: var(--font-display); font-size: 1rem; line-height: 1; }
   .cell .mk { display: grid; gap: .1875rem; }
   .cell .mk i { display: block; height: .3125rem; border-radius: 999px; background: color-mix(in srgb, var(--muted) 32%, transparent); }
   .cell .mk i.on { background: var(--primary); }
-  .cell .dot { position: absolute; top: .3125rem; right: .375rem; width: .3125rem; height: .3125rem; border-radius: 50%; background: var(--gold); }
-  .cal-legend { margin-top: .75rem; padding: 0 .25rem; font-size: .8125rem; color: var(--muted); }
+  .cell .dot { position: absolute; top: .3125rem; left: .375rem; width: .3125rem; height: .3125rem; border-radius: 50%; background: var(--gold); }
+  .cell.special .dot { top: 1rem; left: .25rem; }
+  .special-tag {
+    position: absolute; top: .1875rem; right: .1875rem; border-radius: .25rem;
+    padding: 0 .125rem; font-size: .5rem; line-height: .75rem; font-weight: 700;
+    background: var(--gold); color: var(--bg);
+  }
+  .cal-legend {
+    display: flex; flex-wrap: wrap; gap: .375rem 1rem; margin-top: .75rem;
+    padding: 0 .25rem; font-size: .8125rem; color: var(--muted);
+  }
+  .cal-legend li { display: inline-flex; align-items: center; gap: .375rem; }
+  .legend-mark { display: inline-block; flex: none; width: .625rem; height: .625rem; border-radius: .1875rem; }
+  .legend-mark.shifts-mark { background: var(--primary); }
+  .legend-mark.paid-mark { background: var(--danger); }
+  .legend-mark.note-mark { background: var(--gold); border-radius: 50%; width: .375rem; height: .375rem; }
+  .legend-mark.free-mark { border: 1px dashed var(--muted); }
+  .legend-tag {
+    border-radius: .25rem; padding: 0 .25rem; font-size: .625rem; font-weight: 700;
+    background: var(--gold); color: var(--bg);
+  }
 
   /* Por cobrar */
   .owed { margin-top: 1.5rem; }
@@ -261,7 +286,7 @@
   };
   var VISTAS = ["semana", "quincena", "mes"];
 
-  function emptyDay() { return { morning: false, afternoon: false, note: "" }; }
+  function emptyDay() { return { morning: false, afternoon: false, free: false, note: "" }; }
   function emptyDays() { return DIAS.map(emptyDay); }
   function pad2(n) { return String(n).padStart(2, "0"); }
 
@@ -289,7 +314,7 @@
     return typeof iso === "string" && RE_ISO.test(iso) && isoDate(parseIso(iso)) === iso;
   }
 
-  function shiftCount(day) { return Number(day.morning) + Number(day.afternoon); }
+  function shiftCount(day) { return day.free ? 0 : Number(day.morning) + Number(day.afternoon); }
 
   var copFmt = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
   var shortFmt = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short" });
@@ -318,10 +343,11 @@
           return {
             morning: Boolean(d && d.morning),
             afternoon: Boolean(d && d.afternoon),
+            free: Boolean(d && d.free === true),
             note: d && typeof d.note === "string" ? d.note.slice(0, 120) : ""
           };
         });
-        var used = clean.some(function (d) { return d.morning || d.afternoon || d.note; });
+        var used = clean.some(function (d) { return d.morning || d.afternoon || d.free || d.note; });
         if (used) weeks[id] = clean;
       });
     }
@@ -357,6 +383,11 @@
       });
     }
 
+    var unpaidDates = {};
+    Object.keys(src.unpaidDates || {}).forEach(function (iso) {
+      if (validDate(iso) && src.unpaidDates[iso] === true) unpaidDates[iso] = true;
+    });
+
     var specialRates = {};
     Object.keys(src.specialRates || {}).forEach(function (iso) {
       var rate = cleanPay(src.specialRates[iso]);
@@ -372,7 +403,7 @@
         return row && validDate(row.iso) && row.iso <= iso && cleanPay(row.rate) === row.rate &&
           (row.morning === true || row.afternoon === true);
       }).map(function (row) {
-        return { iso: row.iso, morning: row.morning === true, afternoon: row.afternoon === true, rate: row.rate };
+        return { iso: row.iso, morning: row.morning === true, afternoon: row.afternoon === true, rate: row.rate, excluded: row.excluded === "pending" || validDate(row.excluded) ? row.excluded : row.excluded === true, reopened: row.reopened === true };
       });
       receipts[iso] = { received: receipt.received, mode: receipt.mode === "day" ? "day" : "shift", rows: rows };
     });
@@ -381,6 +412,7 @@
       mode: src.mode === "day" ? "day" : "shift",
       specialRates: specialRates,
       receipts: receipts,
+      unpaidDates: unpaidDates,
       paymentDates: paymentDates,
       theme: src.theme === "claro" ? "claro" : "oscuro",
       view: src.view === "quincena" || src.view === "mes" ? src.view : "semana",
@@ -402,7 +434,8 @@
   function saveStore() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        v: 5,
+        v: 6,
+        unpaidDates: store.unpaidDates,
         mode: store.mode,
         specialRates: store.specialRates,
         receipts: store.receipts,
@@ -558,7 +591,7 @@
     });
     return {
       paid: function (iso) {
-        return iso <= todayIso && (iso <= cutoff || legacy.some(function (range) {
+        return iso <= todayIso && !store.unpaidDates[iso] && (iso <= cutoff || legacy.some(function (range) {
           return iso >= range.start && iso <= range.end;
         }));
       }
@@ -579,7 +612,7 @@
   }
 
   function receiptTotal(rows, mode) {
-    return rows.reduce(function (total, row) { return total + amountFor(row, row.rate, mode); }, 0);
+    return rows.reduce(function (total, row) { return total + (row.excluded ? 0 : amountFor(row, row.rate, mode)); }, 0);
   }
 
   // Periodos ya terminados, con turnos pendientes de pago
@@ -687,7 +720,7 @@
          '<input id="payInput" inputmode="numeric" aria-label="Tarifa base en pesos" value="' + esc(payDraft) + '">' +
          '<span class="small muted">COP</span></span></label>' +
          '<p class="pay-hint">' + hint + "</p>" +
-         '<button type="button" class="day-payment" data-action="receipts">Historial de cobros</button>';
+         '<button type="button" class="day-payment history-button" data-action="receipts">Historial de cobros</button>';
     h += calendarHtml(p, todayIso, payment);
 
     var owed = owedList(store.view, todayIso, payment);
@@ -722,7 +755,9 @@
       h += overlay("dlgTitle",
            '<h2 id="dlgTitle">' + DIAS[dayIdx(ed)] + " " + formatShort(ed) + "</h2>" +
            "<p>" + formatCop(amountFor(eday, epay, store.mode)) + " (" + formatCop(epay) + " " + rateLabel(store.mode) + ")</p>" +
-           shiftsHtml(editDate, eday) +
+           '<button type="button" class="day-payment" data-action="day-free" aria-pressed="' + eday.free + '">' +
+           (eday.free ? "✓ Día libre · Quitar marca" : "Marcar como día libre") + "</button>" +
+           (eday.free ? '<p>Los turnos quedan en pausa mientras el día esté marcado como libre.</p>' : shiftsHtml(editDate, eday)) +
            '<input class="note" data-note="' + editDate + '" placeholder="Nota del día" maxlength="120" aria-label="Nota del día" value="' + esc(eday.note) + '">' +
            specialRateHtml(editDate) +
            dayPaymentHtml(editDate, ecount, todayIso, payment) +
@@ -809,7 +844,8 @@
     return '<ul class="receipt-days">' + rows.map(function (row) {
       var shifts = row.morning && row.afternoon ? "Mañana y tarde" : (row.morning ? "Mañana" : "Tarde");
       return '<li><strong>' + fullFmt.format(parseIso(row.iso)) + ' · ' + shifts + '</strong><br>' +
-        formatCop(row.rate) + " " + rateLabel(mode) + ' · Total ' + formatCop(amountFor(row, row.rate, mode)) + '</li>';
+        formatCop(row.rate) + " " + rateLabel(mode) +
+        (row.excluded ? ' · Excluido del cobro' : ' · Total ' + formatCop(amountFor(row, row.rate, mode))) + '</li>';
     }).join("") + '</ul>';
   }
 
@@ -826,12 +862,43 @@
   }
 
   function dayPaymentHtml(iso, count, todayIso, payment) {
-    if (iso > todayIso || (!count && iso === todayIso && !store.paymentDates[iso])) return "";
+    if (iso > todayIso) return "";
+    if (count && store.unpaidDates[iso]) {
+      return '<p class="small">Pendiente de pago</p>' +
+        '<button type="button" class="day-payment" data-action="restore-day-paid">Volver a marcar solo este día como pagado</button>';
+    }
+
     var marked = Boolean(store.paymentDates[iso]);
-    if (!marked && payment.paid(iso)) return count ? '<p class="small paid-label">Pagado</p>' : "";
-    if (!marked && !pendingRows(payment, iso).length) return "";
-    return '<button type="button" class="day-payment" data-payment="' + iso + '" aria-pressed="' + marked + '">' +
-      (marked ? "✓ Pagado hasta este día · Deshacer" : "Marcar pagado hasta este día") + "</button>";
+    var h = count && payment.paid(iso)
+      ? '<button type="button" class="day-payment" data-action="unpay-day">Desmarcar solo este día como pagado</button>' : "";
+    if (marked) {
+      h += '<button type="button" class="day-payment" data-payment="' + iso +
+        '" aria-pressed="true">Deshacer el cobro completo hasta este día</button>';
+    } else if (!payment.paid(iso) && pendingRows(payment, iso).length) {
+      h += '<button type="button" class="day-payment" data-payment="' + iso + '">Marcar pagado hasta este día</button>';
+    }
+    return h;
+  }
+
+  function correctDayPayment(iso, unpaid) {
+    if (!iso || !shiftCount(dayAt(parseIso(iso)))) return;
+    if (unpaid) {
+      if (!paymentStatus(isoDate(localToday())).paid(iso)) return;
+      store.unpaidDates[iso] = true;
+    } else {
+      if (!store.unpaidDates[iso]) return;
+      delete store.unpaidDates[iso];
+    }
+    Object.keys(store.receipts).forEach(function (cutoff) {
+      store.receipts[cutoff].rows.forEach(function (row) {
+        if (row.iso !== iso) return;
+        if (unpaid && !row.excluded) row.excluded = "pending";
+        if (!unpaid && row.excluded === "pending") row.excluded = false;
+      });
+    });
+    saveStore();
+    render();
+    toast(unpaid ? "Este día volvió al saldo por cobrar" : "Este día volvió a figurar como pagado");
   }
 
   function calendarHtml(p, todayIso, payment) {
@@ -840,15 +907,23 @@
     for (var i = 0; i < dayIdx(p.start); i++) h += '<span class="cell blank" aria-hidden="true"></span>';
     eachDay(p, function (d, iso) {
       var day = dayAt(d), cnt = shiftCount(day);
-      var paid = iso <= todayIso && (store.paymentDates[iso] || (cnt > 0 && payment.paid(iso)));
-      var what = cnt === 0 ? "sin turnos" : cnt === 2 ? "mañana y tarde" : (day.morning ? "mañana" : "tarde");
-      h += '<button type="button" class="cell' + (cnt > 0 ? " worked" : "") + (iso === todayIso ? " today" : "") + (paid ? " paid" : "") + (store.specialRates[iso] !== undefined ? " special" : "") + '" data-day="' + iso + '" aria-label="' +
+      var paid = !day.free && payment.paid(iso) && (cnt > 0 || store.paymentDates[iso]);
+      var what = day.free ? "día libre" : cnt === 0 ? "sin turnos" : cnt === 2 ? "mañana y tarde" : (day.morning ? "mañana" : "tarde");
+      h += '<button type="button" class="cell' + (cnt > 0 ? " worked" : "") + (iso === todayIso ? " today" : "") + (paid ? " paid" : "") + (day.free ? " free" : "") + (store.specialRates[iso] !== undefined ? " special" : "") + '" data-day="' + iso + '" aria-label="' +
            DIAS[dayIdx(d)] + " " + formatShort(d) + ": " + what + (day.note ? ", con nota" : "") + (paid ? ", pagado" : "") + (store.specialRates[iso] !== undefined ? ", tarifa especial" : "") + '">' +
            '<span class="num">' + d.getDate() + "</span>" +
-           '<span class="mk"><i class="' + (day.morning ? "on" : "") + '"></i><i class="' + (day.afternoon ? "on" : "") + '"></i></span>' +
-           (day.note ? '<span class="dot"></span>' : "") + "</button>";
+           (day.free ? '<span class="free-label">Libre</span>' :
+            '<span class="mk"><i class="' + (day.morning ? "on" : "") + '"></i><i class="' + (day.afternoon ? "on" : "") + '"></i></span>') +
+           (day.note ? '<span class="dot" aria-hidden="true"></span>' : "") +
+           (store.specialRates[iso] !== undefined ? '<span class="special-tag" aria-hidden="true">Tarifa</span>' : "") +
+           "</button>";
     });
-    h += '</div><p class="cal-legend">Arriba la mañana, abajo la tarde. El punto dorado indica una nota. El tachado rojo indica un día trabajado y pagado. El punto junto al número indica una tarifa especial. Toca un día para editarlo.</p></section>';
+    h += '</div></section><ul class="cal-legend" aria-label="Leyenda del calendario">' +
+      '<li><span class="legend-mark shifts-mark" aria-hidden="true"></span>Arriba mañana, abajo tarde</li>' +
+      '<li><span class="legend-mark paid-mark" aria-hidden="true"></span>Pagado</li>' +
+      '<li><span class="legend-mark free-mark" aria-hidden="true"></span>Día libre</li>' +
+      '<li><span class="legend-mark note-mark" aria-hidden="true"></span>Nota</li>' +
+      '<li><span class="legend-tag" aria-hidden="true">Tarifa</span>Tarifa especial</li></ul>';
     return h;
   }
 
@@ -894,6 +969,17 @@
         toast("Deshaz primero los cobros posteriores");
         return;
       }
+      var receipt = store.receipts[iso];
+      if (receipt) {
+        receipt.rows.forEach(function (row) {
+          if (row.reopened) store.unpaidDates[row.iso] = true;
+        });
+        Object.keys(store.receipts).forEach(function (cutoff) {
+          store.receipts[cutoff].rows.forEach(function (row) {
+            if (row.excluded === iso) row.excluded = "pending";
+          });
+        });
+      }
       delete store.paymentDates[iso];
       delete store.receipts[iso];
       saveStore();
@@ -926,6 +1012,7 @@
     if (shiftEl) {
       var parts = shiftEl.getAttribute("data-shift").split(":");
       var day = dayForWrite(parseIso(parts[0]));
+      if (day.free) return;
       if (parts[1] === "full") {
         var full = !(day.morning && day.afternoon);
         day.morning = full;
@@ -963,6 +1050,15 @@
       case "dialog-close": closeDialog(); break;
       case "payment-back": backFromPayment(); break;
       case "receipts": openDialog("receipts"); break;
+      case "day-free":
+        if (dialog === "day" && editDate) {
+          var day = dayForWrite(parseIso(editDate));
+          day.free = !day.free;
+          saveStore(); render();
+        }
+        break;
+      case "unpay-day": correctDayPayment(editDate, true); break;
+      case "restore-day-paid": correctDayPayment(editDate, false); break;
       case "rate-reset":
         if (dialog === "day" && editDate) {
           delete store.specialRates[editDate];
@@ -992,6 +1088,16 @@
       if (!validDate(received) || received < paymentDate || received > todayIso) return;
       var rows = pendingRows(paymentStatus(todayIso), paymentDate);
       if (!rows.length) return;
+      var collected = new Set(rows.map(function (row) { return row.iso; }));
+      Object.keys(store.receipts).forEach(function (cutoff) {
+        store.receipts[cutoff].rows.forEach(function (row) {
+          if (row.excluded === "pending" && collected.has(row.iso)) row.excluded = paymentDate;
+        });
+      });
+      rows.forEach(function (row) {
+        row.reopened = Boolean(store.unpaidDates[row.iso]);
+        delete store.unpaidDates[row.iso];
+      });
       store.receipts[paymentDate] = { received: received, mode: store.mode, rows: rows };
       store.paymentDates[paymentDate] = true;
       saveStore();
@@ -1078,9 +1184,9 @@
     var todayIso = isoDate(localToday());
     var payload = {
       app: "turnos",
-      version: 5,
+      version: 6,
       exportedAt: new Date().toISOString(),
-      data: { pay: payFor(todayIso), payHistory: store.payHistory, weeks: store.weeks, paid: store.paid, paymentDates: store.paymentDates, receipts: store.receipts, mode: store.mode, specialRates: store.specialRates }
+      data: { pay: payFor(todayIso), payHistory: store.payHistory, weeks: store.weeks, paid: store.paid, paymentDates: store.paymentDates, unpaidDates: store.unpaidDates, receipts: store.receipts, mode: store.mode, specialRates: store.specialRates }
     };
     var blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
     saveBlob(blob, "turnos-respaldo-" + todayIso + ".json", "Respaldo guardado", "No se pudo guardar el respaldo", function () {
@@ -1185,7 +1291,7 @@
       var rows = [];
       eachDay(p, function (d, iso) {
         var day = dayAt(d);
-        if (store.view === "semana" || shiftCount(day) > 0 || day.note) rows.push({ d: d, iso: iso, day: day });
+        if (store.view === "semana" || shiftCount(day) > 0 || day.free || day.note) rows.push({ d: d, iso: iso, day: day });
       });
 
       var W = 720, PAD = 40, SCALE = 2;
@@ -1280,7 +1386,8 @@
         // Chips de turno
         var cx = PAD + 180;
         ctx.font = "600 15px " + SANS;
-        [["Mañana", day.morning], ["Tarde", day.afternoon]].forEach(function (s) {
+        var chips = day.free ? [["Libre", false]] : [["Mañana", day.morning], ["Tarde", day.afternoon]];
+        chips.forEach(function (s) {
           var cw = Math.ceil(ctx.measureText(s[0]).width) + 28;
           roundRect(ctx, cx, y + 20, cw, 32, 10);
           ctx.fillStyle = s[1] ? c.primary : c.surface2; ctx.fill();

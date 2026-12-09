@@ -488,6 +488,7 @@
   var dialog = null;                     // null | "clear" | "day" | "backup" | "restore"
   var dialogFresh = false;
   var editDate = null;
+  var dayRateDraft = null;
   var paymentDate = null;
   var receivedDraft = "";
   var pendingRestore = null;
@@ -860,7 +861,9 @@
              '<input class="note" data-note="' + editDate + '" placeholder="Nota del día" maxlength="120" aria-label="Nota del día" value="' + esc(eday.note) + '">' +
              specialRateHtml(editDate) +
              advanceHtml(editDate, eday, epay, todayIso, payment) + dayPaymentHtml(editDate, ecount, todayIso, payment)) +
-           '<div class="actions"><button type="button" class="btn-ok" data-action="dialog-close">Listo</button></div>');
+           '<div class="actions"><button class="btn-ok" ' +
+           (eday.free ? 'type="button" data-action="dialog-close"' : 'type="submit" form="dayRateForm"') +
+           '>Listo</button></div>');
     } else if (dialog === "payment" && paymentDate) {
       var rows = pendingRows(payment, paymentDate);
       var collection = receiptTotal(rows, store.mode);
@@ -938,20 +941,22 @@
   }
 
   function shiftsHtml(iso, day) {
-    return '<div class="shifts">' +
-      shiftBtn(iso, "morning", "Mañana", ICONS.sunrise, day.morning) +
-      shiftBtn(iso, "afternoon", "Tarde", ICONS.sunset, day.afternoon) +
-      shiftBtn(iso, "full", "Turno completo", ICONS.sun, day.morning && day.afternoon) + "</div>";
+    var buttons = store.mode === "day"
+      ? shiftBtn(iso, "full", "Turno completo", ICONS.sun, shiftCount(day) > 0)
+      : shiftBtn(iso, "morning", "Mañana", ICONS.sunrise, day.morning) +
+        shiftBtn(iso, "afternoon", "Tarde", ICONS.sunset, day.afternoon);
+    return '<div class="shifts">' + buttons + '</div>';
   }
 
   function specialRateHtml(iso) {
-    var rate = store.specialRates[iso];
-    return '<details class="special-rate"' + (rate === undefined ? "" : " open") + '><summary>Tarifa especial para este día</summary>' +
-      '<form id="specialRateForm"><label class="date-field">Importe en COP ' + rateLabel(store.mode) +
+    var rate = store.specialRates[iso], base = payFor(iso);
+    var value = dayRateDraft ?? rate ?? base;
+    return '<form id="dayRateForm" class="special-rate"><label class="date-field">' +
+      'Tarifa diferente para este día (COP ' + rateLabel(store.mode) + ')' +
       '<input type="number" name="rate" min="0" max="' + PAGO_MAX + '" step="1" required value="' +
-      (rate ?? payFor(iso)) + '"></label><div class="actions"><button class="btn-ok" type="submit">Guardar tarifa</button>' +
-      (rate === undefined ? "" : '<button type="button" class="btn-cancel" data-action="rate-reset">Usar tarifa base</button>') +
-      '</div></form></details>';
+      esc(value) + '"></label>' +
+      (rate === undefined ? "" : '<div class="actions"><button type="button" class="btn-cancel" data-action="rate-reset">Usar tarifa base</button></div>') +
+      '</form>';
   }
 
   function advanceHtml(iso, day, rate, todayIso, payment) {
@@ -1063,7 +1068,7 @@
       var hasSpecialRate = !day.free && store.specialRates[iso] !== undefined;
       var what = day.free ? "día libre" : cnt === 0 ? "sin turnos" : cnt === 2 ? "mañana y tarde" : (day.morning ? "mañana" : "tarde");
       h += '<button type="button" class="cell' + (cnt > 0 ? " worked" : "") + (iso === todayIso ? " today" : "") + (paid ? " paid" : "") + (day.free ? " free" : "") + (hasSpecialRate ? " special" : "") + '" data-day="' + iso + '" aria-label="' +
-           DIAS[dayIdx(d)] + " " + formatShort(d) + ": " + what + (hasNote ? ", con nota" : "") + (paid ? ", pagado" : cnt && iso <= todayIso ? ", por cobrar" : "") + (hasSpecialRate ? ", tarifa especial" : "") + '">' +
+           DIAS[dayIdx(d)] + " " + formatShort(d) + ": " + what + (hasNote ? ", con nota" : "") + (paid ? ", pagado" : cnt && iso <= todayIso ? ", por cobrar" : "") + (hasSpecialRate ? ", tarifa diferente" : "") + '">' +
            '<span class="num">' + d.getDate() + "</span>" +
            (day.free ? '<span class="free-label">Libre</span>' :
             '<span class="mk"><i class="' + (day.morning ? "on" : "") + '"></i><i class="' + (day.afternoon ? "on" : "") + '"></i></span>') +
@@ -1076,7 +1081,7 @@
       '<li><span class="legend-mark paid-mark" aria-hidden="true"></span>Pagado</li>' +
       '<li><span class="legend-mark free-mark" aria-hidden="true"></span>Día libre</li>' +
       '<li><span class="legend-mark note-mark" aria-hidden="true"></span>Nota</li>' +
-      '<li><span class="legend-tag" aria-hidden="true">Tarifa</span>Tarifa especial</li></ul>';
+      '<li><span class="legend-tag" aria-hidden="true">Tarifa</span>Tarifa diferente</li></ul>';
     return h;
   }
 
@@ -1098,7 +1103,7 @@
   }
 
   function openDialog(name) { dialog = name; dialogFresh = true; render(); }
-  function closeDialog() { dialog = null; editDate = null; paymentDate = null; pendingRestore = null; render(); }
+  function closeDialog() { dialog = null; editDate = null; dayRateDraft = null; paymentDate = null; pendingRestore = null; render(); }
   function backFromPayment() {
     paymentDate = null;
     if (editDate) openDialog("day"); else closeDialog();
@@ -1168,11 +1173,11 @@
       var parts = shiftEl.getAttribute("data-shift").split(":");
       var day = dayForWrite(parseIso(parts[0]));
       if (day.free) return;
-      var removesLast = parts[1] === "full" ? day.morning && day.afternoon :
+      var removesLast = parts[1] === "full" ? shiftCount(day) > 0 :
         shiftCount(day) === 1 && day[parts[1]];
       if (day.advance && removesLast) { toast("Quita el vale antes de borrar el último turno"); return; }
       if (parts[1] === "full") {
-        var full = !(day.morning && day.afternoon);
+        var full = shiftCount(day) === 0;
         day.morning = full;
         day.afternoon = full;
       }
@@ -1184,7 +1189,7 @@
     var paymentEl = e.target.closest("[data-payment]");
     if (paymentEl) { togglePaid(paymentEl.getAttribute("data-payment")); return; }
     var dayEl = e.target.closest("[data-day]");
-    if (dayEl) { editDate = dayEl.getAttribute("data-day"); openDialog("day"); return; }
+    if (dayEl) { editDate = dayEl.getAttribute("data-day"); dayRateDraft = null; openDialog("day"); return; }
     var viewEl = e.target.closest("[data-view]");
     if (viewEl) { setView(viewEl.getAttribute("data-view")); return; }
     if (e.target.classList.contains("overlay")) { closeDialog(); return; }
@@ -1227,8 +1232,8 @@
       case "advance-reset": setAdvance(0); break;
       case "rate-reset":
         if (dialog === "day" && editDate && !dayAt(parseIso(editDate)).free) {
-          delete store.specialRates[editDate];
-          saveStore(); render();
+          dayRateDraft = String(payFor(editDate));
+          render();
         }
         break;
       case "backup": openDialog("backup"); break;
@@ -1245,12 +1250,16 @@
       e.preventDefault();
       var advance = cleanPay(form.elements.advance.valueAsNumber);
       if (advance !== null && form.checkValidity()) setAdvance(advance);
-    } else if (form.id === "specialRateForm" && dialog === "day" && editDate) {
+    } else if (form.id === "dayRateForm" && dialog === "day" && editDate) {
       e.preventDefault();
       var rate = cleanPay(form.elements.rate.valueAsNumber);
       if (rate === null || !form.checkValidity() || dayAt(parseIso(editDate)).free) return;
-      store.specialRates[editDate] = rate;
-      saveStore(); render();
+      if (rate !== rateFor(editDate) || dayRateDraft !== null) {
+        if (rate === payFor(editDate)) delete store.specialRates[editDate];
+        else store.specialRates[editDate] = rate;
+        saveStore();
+      }
+      closeDialog();
     } else if (form.id === "paymentForm" && dialog === "payment" && paymentDate) {
       e.preventDefault();
       var todayIso = isoDate(localToday());
@@ -1287,6 +1296,7 @@
   root.addEventListener("input", function (e) {
     var t = e.target;
     if (t.name === "received") receivedDraft = t.value;
+    if (t.form && t.form.id === "dayRateForm") dayRateDraft = t.value;
     if (t.id === "payInput" && !store.rateLocked) {
       payDraft = t.value.replace(/[^\d]/g, "");
       if (t.value !== payDraft) t.value = payDraft;

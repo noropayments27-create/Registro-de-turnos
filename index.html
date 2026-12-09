@@ -314,7 +314,7 @@
   };
   var VISTAS = ["semana", "quincena", "mes"];
 
-  function emptyDay() { return { morning: false, afternoon: false, free: false, note: "" }; }
+  function emptyDay() { return { morning: false, afternoon: false, free: false, advance: 0, note: "" }; }
   function emptyDays() { return DIAS.map(emptyDay); }
   function pad2(n) { return String(n).padStart(2, "0"); }
 
@@ -372,6 +372,7 @@
             morning: Boolean(d && d.morning),
             afternoon: Boolean(d && d.afternoon),
             free: Boolean(d && d.free === true),
+            advance: cleanPay(d && d.advance) || 0,
             note: d && typeof d.note === "string" ? d.note.slice(0, 120) : ""
           };
         });
@@ -431,7 +432,7 @@
         return row && validDate(row.iso) && row.iso <= iso && cleanPay(row.rate) === row.rate &&
           (row.morning === true || row.afternoon === true);
       }).map(function (row) {
-        return { iso: row.iso, morning: row.morning === true, afternoon: row.afternoon === true, rate: row.rate, excluded: row.excluded === "pending" || validDate(row.excluded) ? row.excluded : row.excluded === true, reopened: row.reopened === true };
+        return { iso: row.iso, morning: row.morning === true, afternoon: row.afternoon === true, rate: row.rate, advance: cleanPay(row.advance) || 0, excluded: row.excluded === "pending" || validDate(row.excluded) ? row.excluded : row.excluded === true, reopened: row.reopened === true };
       });
       receipts[iso] = { received: receipt.received, mode: receipt.mode === "day" ? "day" : "shift", rows: rows };
     });
@@ -463,7 +464,7 @@
   function saveStore() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        v: 7,
+        v: 8,
         rateLocked: store.rateLocked,
         unpaidDates: store.unpaidDates,
         mode: store.mode,
@@ -526,6 +527,9 @@
   function amountFor(day, rate, mode) {
     var shifts = shiftCount(day);
     return rate * (mode === "day" ? Number(shifts > 0) : shifts);
+  }
+  function netAmount(day, rate, mode) {
+    return amountFor(day, rate, mode) - (day.advance || 0);
   }
   function rateLabel(mode) { return mode === "day" ? "por día trabajado" : "por turno"; }
 
@@ -670,7 +674,7 @@
       store.weeks[id].forEach(function (day, index) {
         var iso = isoDate(addDays(parseIso(id), index));
         if (iso <= through && shiftCount(day) && !payment.paid(iso)) {
-          rows.push({ iso: iso, morning: day.morning, afternoon: day.afternoon, rate: rateFor(iso) });
+          rows.push({ iso: iso, morning: day.morning, afternoon: day.afternoon, rate: rateFor(iso), advance: day.advance });
         }
       });
     });
@@ -683,16 +687,20 @@
       var shifts = row.morning && row.afternoon ? "turno completo" : (row.morning ? "mañana" : "tarde");
       var detail = mode === "day" ? "día trabajado (" + shifts + ")" : shifts;
       return "• " + DIAS[dayIdx(date)] + " " + fullFmt.format(date) + ", " + detail +
-        " — " + formatCop(amountFor(row, row.rate, mode));
+        " — " + formatCop(netAmount(row, row.rate, mode)) +
+        (row.advance ? " (vale descontado: " + formatCop(row.advance) + ")" : "");
     });
+    var net = receiptTotal(rows, mode);
+    var totalLabel = net < 0 ? "Vales por descontar" : "Total pendiente de pago";
     return ["Hola, buen día. Te comparto el detalle de los " +
       (mode === "day" ? "días trabajados" : "turnos") + " pendientes de pago.", "",
-      lines.join("\n"), "", "*Total pendiente de pago · " + formatCop(receiptTotal(rows, mode)) + "*", "",
-      "Por favor, confírmame cuándo está previsto el pago. Gracias."].join("\n");
+      lines.join("\n"), "", "*" + totalLabel + " · " + formatCop(Math.abs(net)) + "*", "",
+      net > 0 ? "Por favor, confírmame cuándo está previsto el pago. Gracias." :
+        "Por favor, confírmame que el registro coincide. Gracias."].join("\n");
   }
 
   function receiptTotal(rows, mode) {
-    return rows.reduce(function (total, row) { return total + (row.excluded ? 0 : amountFor(row, row.rate, mode)); }, 0);
+    return rows.reduce(function (total, row) { return total + (row.excluded ? 0 : netAmount(row, row.rate, mode)); }, 0);
   }
 
   // Periodos ya terminados, con turnos pendientes de pago
@@ -702,7 +710,7 @@
       var p = periodOf(type, parseIso(row.iso));
       if (isoDate(p.end) >= todayIso) return;
       if (!periods.has(p.id)) periods.set(p.id, { p: p, money: 0 });
-      periods.get(p.id).money += amountFor(row, row.rate, store.mode);
+      periods.get(p.id).money += netAmount(row, row.rate, store.mode);
     });
     return Array.from(periods.values()).filter(function (entry) { return entry.money > 0; });
   }
@@ -763,6 +771,7 @@
     var canNext = adjacentPeriod(p, 1, today, dates);
     var payment = paymentStatus(todayIso);
     var outstanding = pendingRows(payment, todayIso);
+    var balance = receiptTotal(outstanding, store.mode);
     if (!payEditing) payDraft = String(payFor(refIso(p)));
 
     var h = "";
@@ -792,7 +801,7 @@
 
     h += '<section class="stats">' +
          stat(countLabel(store.mode), countValue(st, store.mode), false) +
-         stat("Ganancia por cobrar", formatCop(receiptTotal(outstanding, store.mode)), true) + "</section>";
+         stat(balance < 0 ? "Vales por descontar" : "Ganancia por cobrar", formatCop(Math.abs(balance)), true) + "</section>";
 
     var hint = isoDate(p.end) >= todayIso ? "Aplica a " + tipo.esta + " y a " + tipo.siguientes + "." : "Solo cambia " + tipo.esta + ".";
 
@@ -835,7 +844,7 @@
     if (dialog === "clear") {
       h += overlay("dlgTitle",
            "<h2 id=\"dlgTitle\">¿Vaciar " + tipo.esta + "?</h2>" +
-           "<p>Se borran los turnos, las notas, las tarifas especiales y las marcas antiguas de pago de " + esc(lbl.big) + ". El historial de cobros se conserva.</p>" +
+           "<p>Se borran los turnos, las notas, los vales, las tarifas especiales y las marcas antiguas de pago de " + esc(lbl.big) + ". El historial de cobros se conserva.</p>" +
            '<div class="actions"><button type="button" class="btn-cancel" data-action="dialog-close">Cancelar</button>' +
            '<button type="button" class="btn-danger" data-action="clear-do">Vaciar</button></div>');
     } else if (dialog === "day" && editDate) {
@@ -848,17 +857,21 @@
            (eday.free ? '<p>Los turnos quedan en pausa mientras el día esté marcado como libre.</p>' : shiftsHtml(editDate, eday)) +
            (eday.free ? "" :
              '<input class="note" data-note="' + editDate + '" placeholder="Nota del día" maxlength="120" aria-label="Nota del día" value="' + esc(eday.note) + '">' +
-             specialRateHtml(editDate) + dayPaymentHtml(editDate, ecount, todayIso, payment)) +
+             specialRateHtml(editDate) +
+             advanceHtml(editDate, eday, epay, todayIso, payment) + dayPaymentHtml(editDate, ecount, todayIso, payment)) +
            '<div class="actions"><button type="button" class="btn-ok" data-action="dialog-close">Listo</button></div>');
     } else if (dialog === "payment" && paymentDate) {
       var rows = pendingRows(payment, paymentDate);
+      var collection = receiptTotal(rows, store.mode);
       h += overlay("dlgTitle",
            '<h2 id="dlgTitle">Registrar cobro</h2><p>Turnos cubiertos hasta el ' + fullFmt.format(parseIso(paymentDate)) + '.</p>' +
-           '<p><strong>' + formatCop(receiptTotal(rows, store.mode)) + '</strong></p>' + receiptRowsHtml(rows, store.mode) +
+           '<p><strong>' + formatCop(collection) + '</strong></p>' +
+           (collection < 0 ? '<p>Los vales superan el monto trabajado hasta esta fecha. Elige un corte posterior.</p>' : '') +
+           receiptRowsHtml(rows, store.mode) +
            '<form id="paymentForm"><label class="date-field">Fecha en que recibiste el pago' +
            '<input type="date" name="received" min="' + paymentDate + '" max="' + todayIso + '" value="' + esc(receivedDraft) + '" required></label>' +
            '<div class="actions"><button type="button" class="btn-cancel" data-action="payment-back">Volver</button>' +
-           '<button type="submit" class="btn-ok"' + (rows.length ? "" : " disabled") + '>Confirmar cobro</button></div></form>');
+           '<button type="submit" class="btn-ok"' + (rows.length && collection >= 0 ? "" : " disabled") + '>Confirmar cobro</button></div></form>');
     } else if (dialog === "receipts") {
       h += overlay("dlgTitle",
            '<h2 id="dlgTitle">Historial de cobros</h2>' + receiptsHtml() +
@@ -940,13 +953,37 @@
       '</div></form></details>';
   }
 
+  function advanceHtml(iso, day, rate, todayIso, payment) {
+    if (!shiftCount(day) || iso > todayIso) return "";
+    if (payment.paid(iso)) return day.advance ? '<p>Vale registrado · ' + formatCop(day.advance) + '</p>' : "";
+    return '<details class="special-rate"' + (day.advance ? ' open' : '') + '><summary>' +
+      (day.advance ? 'Vale · ' + formatCop(day.advance) : 'Registrar vale') + '</summary>' +
+      '<form id="advanceForm"><label class="date-field">Total de vales del día en COP' +
+      '<input type="number" name="advance" min="0" max="' + PAGO_MAX + '" step="1" required value="' +
+      (day.advance || '') + '"></label>' +
+      (day.advance ? '<p>Saldo del día · ' + formatCop(netAmount(day, rate, store.mode)) + '</p>' : '') +
+      '<div class="actions"><button type="submit" class="btn-ok">Guardar vale</button>' +
+      (day.advance ? '<button type="button" class="btn-cancel" data-action="advance-reset">Quitar vale</button>' : '') +
+      '</div></form></details>';
+  }
+
+  function setAdvance(value) {
+    if (dialog !== "day" || !editDate) return;
+    var date = parseIso(editDate), today = isoDate(localToday());
+    if (editDate > today || !shiftCount(dayAt(date)) || paymentStatus(today).paid(editDate)) return;
+    dayForWrite(date).advance = value;
+    saveStore();
+    render();
+  }
+
   function receiptRowsHtml(rows, mode) {
     if (!rows.length) return '<p>No hay turnos pendientes hasta esta fecha.</p>';
     return '<ul class="receipt-days">' + rows.map(function (row) {
       var shifts = row.morning && row.afternoon ? "Mañana y tarde" : (row.morning ? "Mañana" : "Tarde");
       return '<li><strong>' + fullFmt.format(parseIso(row.iso)) + ' · ' + shifts + '</strong><br>' +
         formatCop(row.rate) + " " + rateLabel(mode) +
-        (row.excluded ? ' · Excluido del cobro' : ' · Total ' + formatCop(amountFor(row, row.rate, mode))) + '</li>';
+        (row.advance ? ' · Vale ' + formatCop(row.advance) : '') +
+        (row.excluded ? ' · Excluido del cobro' : ' · Total ' + formatCop(netAmount(row, row.rate, mode))) + '</li>';
     }).join("") + '</ul>';
   }
 
@@ -1130,6 +1167,9 @@
       var parts = shiftEl.getAttribute("data-shift").split(":");
       var day = dayForWrite(parseIso(parts[0]));
       if (day.free) return;
+      var removesLast = parts[1] === "full" ? day.morning && day.afternoon :
+        shiftCount(day) === 1 && day[parts[1]];
+      if (day.advance && removesLast) { toast("Quita el vale antes de borrar el último turno"); return; }
       if (parts[1] === "full") {
         var full = !(day.morning && day.afternoon);
         day.morning = full;
@@ -1176,12 +1216,14 @@
       case "day-free":
         if (dialog === "day" && editDate) {
           var day = dayForWrite(parseIso(editDate));
+          if (!day.free && day.advance) { toast("Quita el vale antes de marcar el día como libre"); break; }
           day.free = !day.free;
           saveStore(); render();
         }
         break;
       case "unpay-day": correctDayPayment(editDate, true); break;
       case "restore-day-paid": correctDayPayment(editDate, false); break;
+      case "advance-reset": setAdvance(0); break;
       case "rate-reset":
         if (dialog === "day" && editDate && !dayAt(parseIso(editDate)).free) {
           delete store.specialRates[editDate];
@@ -1198,7 +1240,11 @@
 
   root.addEventListener("submit", function (e) {
     var form = e.target;
-    if (form.id === "specialRateForm" && dialog === "day" && editDate) {
+    if (form.id === "advanceForm") {
+      e.preventDefault();
+      var advance = cleanPay(form.elements.advance.valueAsNumber);
+      if (advance !== null && form.checkValidity()) setAdvance(advance);
+    } else if (form.id === "specialRateForm" && dialog === "day" && editDate) {
       e.preventDefault();
       var rate = cleanPay(form.elements.rate.valueAsNumber);
       if (rate === null || !form.checkValidity() || dayAt(parseIso(editDate)).free) return;
@@ -1210,7 +1256,7 @@
       var received = form.elements.received.value;
       if (!validDate(received) || received < paymentDate || received > todayIso) return;
       var rows = pendingRows(paymentStatus(todayIso), paymentDate);
-      if (!rows.length) return;
+      if (!rows.length || receiptTotal(rows, store.mode) < 0) return;
       var collected = new Set(rows.map(function (row) { return row.iso; }));
       Object.keys(store.receipts).forEach(function (cutoff) {
         store.receipts[cutoff].rows.forEach(function (row) {
@@ -1315,7 +1361,7 @@
     var todayIso = isoDate(localToday());
     var payload = {
       app: "turnos",
-      version: 7,
+      version: 8,
       exportedAt: new Date().toISOString(),
       data: { pay: payFor(todayIso), payHistory: store.payHistory, weeks: store.weeks, paid: store.paid, paymentDates: store.paymentDates, unpaidDates: store.unpaidDates, receipts: store.receipts, mode: store.mode, specialRates: store.specialRates, rateLocked: store.rateLocked }
     };
@@ -1419,10 +1465,10 @@
       var mode = store.mode;
       var outstanding = pendingRows(payment, todayIso).filter(function (row) { return periodHas(p, row.iso); });
       var balance = receiptTotal(outstanding, mode);
-      var paidAmounts = new Map();
+      var paidRows = new Map();
       Object.values(store.receipts).forEach(function (receipt) {
         receipt.rows.forEach(function (row) {
-          if (!row.excluded && periodHas(p, row.iso)) paidAmounts.set(row.iso, amountFor(row, row.rate, receipt.mode));
+          if (!row.excluded && periodHas(p, row.iso)) paidRows.set(row.iso, { amount: netAmount(row, row.rate, receipt.mode), advance: row.advance });
         });
       });
 
@@ -1430,7 +1476,7 @@
       var rows = [];
       eachDay(p, function (d, iso) {
         var day = dayAt(d);
-        if (p.type === "semana" || shiftCount(day) > 0 || day.free || day.note || paidAmounts.has(iso) || store.paymentDates[iso]) rows.push({ d: d, iso: iso, day: day });
+        if (p.type === "semana" || shiftCount(day) > 0 || day.free || day.note || paidRows.has(iso) || store.paymentDates[iso]) rows.push({ d: d, iso: iso, day: day });
       });
 
       var W = 720, PAD = 40, SCALE = 2;
@@ -1473,7 +1519,7 @@
       var bw = (W - PAD * 2 - gap) / 2;
       var boxes = [
         [countLabel(mode), countValue(st, mode), false],
-        ["Total pendiente del periodo", formatCop(balance), true]
+        [balance < 0 ? "Vales por descontar del periodo" : "Total pendiente del periodo", formatCop(Math.abs(balance)), true]
       ];
       boxes.forEach(function (b, i) {
         var x = PAD + i * (bw + gap);
@@ -1538,9 +1584,10 @@
         // Ganancia del día
         var cnt = shiftCount(day);
         ctx.textAlign = "right";
-        var paid = payment.paid(r.iso) && (cnt > 0 || paidAmounts.has(r.iso) || store.paymentDates[r.iso]);
-        var amount = paid && paidAmounts.has(r.iso) ? paidAmounts.get(r.iso) :
-          cnt > 0 ? amountFor(day, rateFor(r.iso), mode) : null;
+        var paid = payment.paid(r.iso) && (cnt > 0 || paidRows.has(r.iso) || store.paymentDates[r.iso]);
+        var receiptRow = paid ? paidRows.get(r.iso) : null;
+        var amount = receiptRow ? receiptRow.amount : cnt > 0 ? netAmount(day, rateFor(r.iso), mode) : null;
+        var advance = receiptRow ? receiptRow.advance : day.advance;
         if (amount !== null) {
           ctx.fillStyle = c.gold; ctx.font = "500 17px " + SANS;
           ctx.fillText(formatCop(amount), W - PAD - 20, cy - 5);
@@ -1549,7 +1596,8 @@
           cnt === 0 ? "" : r.iso > todayIso ? "Programado" : "Pendiente";
         if (status) {
           ctx.fillStyle = c.fg; ctx.font = "600 14px " + SANS;
-          ctx.fillText(status, W - PAD - 20, amount !== null ? cy + 15 : cy);
+          ctx.fillText(status + (advance ? " · Vale " + formatCop(advance) : ""),
+            W - PAD - 20, amount !== null ? cy + 15 : cy);
         }
 
         // Nota

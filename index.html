@@ -970,7 +970,7 @@
 
   function shiftsHtml(iso, day) {
     var buttons = store.mode === "day"
-      ? shiftBtn(iso, "day", "Día trabajado", ICONS.sun, shiftCount(day) > 0)
+      ? shiftBtn(iso, "day", "Turno completo", ICONS.sun, shiftCount(day) > 0)
       : shiftBtn(iso, "morning", "Mañana", ICONS.sunrise, day.morning) +
         shiftBtn(iso, "afternoon", "Tarde", ICONS.sunset, day.afternoon);
     return '<div class="shifts">' + buttons + '</div>';

@@ -21,6 +21,7 @@
     --primary: #3cba8b;
     --primary-ink: #06281c;
     --gold: #e0b15a;
+    --note-accent: #f15cd7;
     --danger: #e07a6a;
     --on-danger: #2a0d09;
     --radius-card: 1.25rem;
@@ -38,6 +39,7 @@
     --primary: #0f7a52;
     --primary-ink: #f4fff9;
     --gold: #8a5a12;
+    --note-accent: #b20a8b;
     --danger: #b42318;
     --on-danger: #fff7f5;
     color-scheme: light;
@@ -167,7 +169,7 @@
     border-radius: .75rem; background: var(--surface-2); color: var(--fg); font-size: .875rem;
   }
   .day-payment[aria-pressed="true"], .paid-label { color: var(--primary); font-weight: 600; }
-  .shift.full { grid-column: 1 / -1; }
+  .shift.whole-day { grid-column: 1 / -1; }
 
   .shifts { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
   .shift {
@@ -204,7 +206,7 @@
   .cell .mk { display: grid; gap: .1875rem; }
   .cell .mk i { display: block; height: .3125rem; border-radius: 999px; background: color-mix(in srgb, var(--muted) 32%, transparent); }
   .cell .mk i.on { background: var(--primary); }
-  .cell .dot { position: absolute; top: .3125rem; left: .375rem; width: .3125rem; height: .3125rem; border-radius: 50%; background: var(--gold); }
+  .cell .dot { position: absolute; top: .3125rem; left: .375rem; width: .3125rem; height: .3125rem; border-radius: 50%; background: var(--note-accent); }
   .cell.special .dot { top: 1rem; left: .25rem; }
   .special-tag {
     position: absolute; top: .1875rem; right: .1875rem; border-radius: .25rem;
@@ -219,7 +221,7 @@
   .legend-mark { display: inline-block; flex: none; width: .625rem; height: .625rem; border-radius: .1875rem; }
   .legend-mark.shifts-mark { background: var(--primary); }
   .legend-mark.paid-mark { border: 2px solid var(--danger); }
-  .legend-mark.note-mark { background: var(--gold); border-radius: 50%; width: .375rem; height: .375rem; }
+  .legend-mark.note-mark { background: var(--note-accent); border-radius: 50%; width: .375rem; height: .375rem; }
   .legend-mark.free-mark { border: 1px dashed var(--muted); }
   .legend-tag {
     border-radius: .25rem; padding: 0 .25rem; font-size: .625rem; font-weight: 700;
@@ -344,11 +346,37 @@
 
   function shiftCount(day) { return day.free ? 0 : Number(day.morning) + Number(day.afternoon); }
 
-  var copFmt = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 });
   var shortFmt = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short" });
   var fullFmt = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", year: "numeric" });
   var monthFmt = new Intl.DateTimeFormat("es-CO", { month: "long" });
-  function formatCop(v) { return copFmt.format(v) + " COP"; }
+  function formatMoney(value) { return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, "."); }
+  function formatCop(value) { return formatMoney(value) + " COP"; }
+
+  function formatMoneyInput(input) {
+    var value = input.value;
+    var right = value.slice(input.selectionStart ?? value.length).replace(/\D/g, "").length;
+    var digits = value.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+    var formatted = formatMoney(digits);
+    if (formatted !== value) {
+      input.value = formatted;
+      var caret = formatted.length;
+      while (caret > 0 && right > 0) {
+        caret--;
+        if (formatted[caret] !== ".") right--;
+      }
+      input.setSelectionRange(caret, caret);
+    }
+    input.setCustomValidity("");
+    return formatted;
+  }
+
+  function readMoneyInput(input) {
+    var value = Number(input.value.replace(/\./g, ""));
+    if (input.value && Number.isInteger(value) && value >= 0 && value <= PAGO_MAX) return value;
+    input.setCustomValidity("Ingresa un monto entre 0 y " + formatMoney(PAGO_MAX) + " COP.");
+    input.reportValidity();
+    return null;
+  }
   function formatShort(d) { return shortFmt.format(d); }
   function monthName(d) { var s = monthFmt.format(d); return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -438,7 +466,7 @@
     });
 
     return {
-      mode: src.mode === "day" ? "day" : "shift",
+      mode: src.mode === "shift" ? "shift" : "day",
       rateLocked: src.rateLocked === true,
       specialRates: specialRates,
       receipts: receipts,
@@ -774,7 +802,7 @@
     var payment = paymentStatus(todayIso);
     var outstanding = pendingRows(payment, todayIso);
     var balance = receiptTotal(outstanding, store.mode);
-    if (!payEditing) payDraft = String(payFor(refIso(p)));
+    if (!payEditing) payDraft = formatMoney(payFor(refIso(p)));
 
     var h = "";
     h += '<main class="app" id="captureRoot">';
@@ -814,7 +842,7 @@
          '<button type="button" class="rate-lock" data-action="rate-lock" aria-pressed="' + store.rateLocked +
          '" aria-label="' + (store.rateLocked ? "Desbloquear tarifa" : "Bloquear tarifa") + '">' +
          icon(store.rateLocked ? ICONS.lock : ICONS.unlock, "sm") + '</button>' +
-         '<input id="payInput" inputmode="numeric" aria-label="Tarifa por día en pesos" value="' + esc(payDraft) + '"' +
+         '<input id="payInput" data-money inputmode="numeric" aria-label="Tarifa por día en pesos" value="' + esc(payDraft) + '"' +
          (store.rateLocked ? ' readonly' : '') + '><span class="small muted">COP</span></span></div></div>' +
          '<p class="pay-hint">' + (store.rateLocked ? "La tarifa está bloqueada." : hint) + "</p>" +
          '<div class="report-actions"><button type="button" class="report-action history-button" data-action="receipts">' +
@@ -936,13 +964,13 @@
     return '<div class="stat"><p class="label">' + label + '</p><p class="value' + (hi ? " gold" : "") + '">' + esc(value) + "</p></div>";
   }
   function shiftBtn(iso, key, label, ic, on) {
-    return '<button type="button" class="shift' + (key === "full" ? " full" : "") + '" aria-pressed="' + (on ? "true" : "false") + '" data-shift="' + iso + ":" + key + '">' +
+    return '<button type="button" class="shift' + (key === "day" ? " whole-day" : "") + '" aria-pressed="' + (on ? "true" : "false") + '" data-shift="' + iso + ":" + key + '">' +
            icon(ic, "sm") + label + "</button>";
   }
 
   function shiftsHtml(iso, day) {
     var buttons = store.mode === "day"
-      ? shiftBtn(iso, "full", "Turno completo", ICONS.sun, shiftCount(day) > 0)
+      ? shiftBtn(iso, "day", "Día trabajado", ICONS.sun, shiftCount(day) > 0)
       : shiftBtn(iso, "morning", "Mañana", ICONS.sunrise, day.morning) +
         shiftBtn(iso, "afternoon", "Tarde", ICONS.sunset, day.afternoon);
     return '<div class="shifts">' + buttons + '</div>';
@@ -950,10 +978,10 @@
 
   function specialRateHtml(iso) {
     var rate = store.specialRates[iso], base = payFor(iso);
-    var value = dayRateDraft ?? rate ?? base;
+    var value = dayRateDraft ?? formatMoney(rate ?? base);
     return '<form id="dayRateForm" class="special-rate"><label class="date-field">' +
-      'Tarifa diferente para este día (COP ' + rateLabel(store.mode) + ')' +
-      '<input type="number" name="rate" min="0" max="' + PAGO_MAX + '" step="1" required value="' +
+      'Tarifa diferente para este día' +
+      '<input name="rate" data-money inputmode="numeric" required value="' +
       esc(value) + '"></label>' +
       (rate === undefined ? "" : '<div class="actions"><button type="button" class="btn-cancel" data-action="rate-reset">Usar tarifa base</button></div>') +
       '</form>';
@@ -965,8 +993,8 @@
     return '<details class="special-rate"' + (day.advance ? ' open' : '') + '><summary>' +
       (day.advance ? 'Vale · ' + formatCop(day.advance) : 'Registrar vale') + '</summary>' +
       '<form id="advanceForm"><label class="date-field">Total de vales del día en COP' +
-      '<input type="number" name="advance" min="0" max="' + PAGO_MAX + '" step="1" required value="' +
-      (day.advance || '') + '"></label>' +
+      '<input name="advance" data-money inputmode="numeric" required value="' +
+      (day.advance ? formatMoney(day.advance) : '') + '"></label>' +
       (day.advance ? '<p>Saldo del día · ' + formatCop(netAmount(day, rate, store.mode)) + '</p>' : '') +
       '<div class="actions"><button type="submit" class="btn-ok">Guardar vale</button>' +
       (day.advance ? '<button type="button" class="btn-cancel" data-action="advance-reset">Quitar vale</button>' : '') +
@@ -1173,13 +1201,13 @@
       var parts = shiftEl.getAttribute("data-shift").split(":");
       var day = dayForWrite(parseIso(parts[0]));
       if (day.free) return;
-      var removesLast = parts[1] === "full" ? shiftCount(day) > 0 :
+      var removesLast = parts[1] === "day" ? shiftCount(day) > 0 :
         shiftCount(day) === 1 && day[parts[1]];
       if (day.advance && removesLast) { toast("Quita el vale antes de borrar el último turno"); return; }
-      if (parts[1] === "full") {
-        var full = shiftCount(day) === 0;
-        day.morning = full;
-        day.afternoon = full;
+      if (parts[1] === "day") {
+        var worked = shiftCount(day) === 0;
+        day.morning = worked;
+        day.afternoon = worked;
       }
       if (parts[1] === "morning" || parts[1] === "afternoon") day[parts[1]] = !day[parts[1]];
       saveStore();
@@ -1232,7 +1260,7 @@
       case "advance-reset": setAdvance(0); break;
       case "rate-reset":
         if (dialog === "day" && editDate && !dayAt(parseIso(editDate)).free) {
-          dayRateDraft = String(payFor(editDate));
+          dayRateDraft = formatMoney(payFor(editDate));
           render();
         }
         break;
@@ -1248,12 +1276,12 @@
     var form = e.target;
     if (form.id === "advanceForm") {
       e.preventDefault();
-      var advance = cleanPay(form.elements.advance.valueAsNumber);
-      if (advance !== null && form.checkValidity()) setAdvance(advance);
+      var advance = readMoneyInput(form.elements.advance);
+      if (advance !== null) setAdvance(advance);
     } else if (form.id === "dayRateForm" && dialog === "day" && editDate) {
       e.preventDefault();
-      var rate = cleanPay(form.elements.rate.valueAsNumber);
-      if (rate === null || !form.checkValidity() || dayAt(parseIso(editDate)).free) return;
+      var rate = readMoneyInput(form.elements.rate);
+      if (rate === null || dayAt(parseIso(editDate)).free) return;
       if (rate !== rateFor(editDate) || dayRateDraft !== null) {
         if (rate === payFor(editDate)) delete store.specialRates[editDate];
         else store.specialRates[editDate] = rate;
@@ -1296,10 +1324,10 @@
   root.addEventListener("input", function (e) {
     var t = e.target;
     if (t.name === "received") receivedDraft = t.value;
-    if (t.form && t.form.id === "dayRateForm") dayRateDraft = t.value;
-    if (t.id === "payInput" && !store.rateLocked) {
-      payDraft = t.value.replace(/[^\d]/g, "");
-      if (t.value !== payDraft) t.value = payDraft;
+    if (t.hasAttribute("data-money") && !t.readOnly) {
+      var formatted = formatMoneyInput(t);
+      if (t.id === "payInput") payDraft = formatted;
+      if (t.name === "rate") dayRateDraft = formatted;
       return;
     }
     if (t.hasAttribute("data-note")) {
@@ -1320,7 +1348,7 @@
     }
     if (e.relatedTarget && e.relatedTarget.matches('[data-action="rate-lock"]')) return;
     if (commitPay()) render();
-    else if (!store.rateLocked) e.target.value = String(payFor(refIso(currentPeriod())));
+    else if (!store.rateLocked) e.target.value = formatMoney(payFor(refIso(currentPeriod())));
   });
   root.addEventListener("keydown", function (e) {
     if (e.target.id === "payInput" && e.key === "Enter") e.target.blur();

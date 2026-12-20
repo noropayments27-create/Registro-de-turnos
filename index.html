@@ -213,6 +213,11 @@
     padding: 0 .125rem; font-size: .5rem; line-height: .75rem; font-weight: 700;
     background: var(--gold); color: var(--bg);
   }
+  .advance-tag {
+    align-self: center; border-radius: .25rem; padding: 0 .1875rem;
+    background: #b9dcff; color: #123b65; font-size: .5625rem;
+    line-height: .8125rem; font-weight: 700;
+  }
   .cal-legend {
     display: flex; flex-wrap: wrap; gap: .375rem 1rem; margin-top: .75rem;
     padding: 0 .25rem; font-size: .8125rem; color: var(--muted);
@@ -1093,15 +1098,17 @@
       var day = dayAt(d), cnt = shiftCount(day);
       var paid = !day.free && payment.paid(iso) && (cnt > 0 || store.paymentDates[iso]);
       var hasNote = !day.free && day.note;
+      var hasAdvance = !day.free && day.advance > 0;
       var hasSpecialRate = !day.free && store.specialRates[iso] !== undefined;
       var what = day.free ? "día libre" : cnt === 0 ? "sin turnos" : cnt === 2 ? "mañana y tarde" : (day.morning ? "mañana" : "tarde");
       h += '<button type="button" class="cell' + (cnt > 0 ? " worked" : "") + (iso === todayIso ? " today" : "") + (paid ? " paid" : "") + (day.free ? " free" : "") + (hasSpecialRate ? " special" : "") + '" data-day="' + iso + '" aria-label="' +
-           DIAS[dayIdx(d)] + " " + formatShort(d) + ": " + what + (hasNote ? ", con nota" : "") + (paid ? ", pagado" : cnt && iso <= todayIso ? ", por cobrar" : "") + (hasSpecialRate ? ", tarifa diferente" : "") + '">' +
+           DIAS[dayIdx(d)] + " " + formatShort(d) + ": " + what + (hasNote ? ", con nota" : "") + (paid ? ", pagado" : cnt && iso <= todayIso ? ", por cobrar" : "") + (hasSpecialRate ? ", tarifa diferente" : "") + (hasAdvance ? ", con vale" : "") + '">' +
            '<span class="num">' + d.getDate() + "</span>" +
            (day.free ? '<span class="free-label">Libre</span>' :
             '<span class="mk"><i class="' + (day.morning ? "on" : "") + '"></i><i class="' + (day.afternoon ? "on" : "") + '"></i></span>') +
            (hasNote ? '<span class="dot" aria-hidden="true"></span>' : "") +
            (hasSpecialRate ? '<span class="special-tag" aria-hidden="true">Tarifa</span>' : "") +
+           (hasAdvance ? '<span class="advance-tag" aria-hidden="true">Vale</span>' : "") +
            "</button>";
     });
     h += '</div></section><ul class="cal-legend" aria-label="Leyenda del calendario">' +
@@ -1109,7 +1116,8 @@
       '<li><span class="legend-mark paid-mark" aria-hidden="true"></span>Pagado</li>' +
       '<li><span class="legend-mark free-mark" aria-hidden="true"></span>Día libre</li>' +
       '<li><span class="legend-mark note-mark" aria-hidden="true"></span>Nota</li>' +
-      '<li><span class="legend-tag" aria-hidden="true">Tarifa</span>Tarifa diferente</li></ul>';
+      '<li><span class="legend-tag" aria-hidden="true">Tarifa</span>Tarifa diferente</li>' +
+      '<li><span class="advance-tag" aria-hidden="true">Vale</span>Adelanto registrado</li></ul>';
     return h;
   }
 

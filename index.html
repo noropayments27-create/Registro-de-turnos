@@ -218,6 +218,12 @@
     background: #b9dcff; color: #123b65; font-size: .5625rem;
     line-height: .8125rem; font-weight: 700;
   }
+  .cell .advance-tag {
+    position: absolute; top: .1875rem; right: .1875rem; padding: 0 .125rem;
+    line-height: .75rem; pointer-events: none;
+  }
+  .cell.has-advance .special-tag { left: .1875rem; right: auto; }
+  .cell.has-advance .dot { top: 2.1875rem; left: .25rem; }
   .cal-legend {
     display: flex; flex-wrap: wrap; gap: .375rem 1rem; margin-top: .75rem;
     padding: 0 .25rem; font-size: .8125rem; color: var(--muted);
@@ -1101,13 +1107,13 @@
       var hasAdvance = !day.free && day.advance > 0;
       var hasSpecialRate = !day.free && store.specialRates[iso] !== undefined;
       var what = day.free ? "día libre" : cnt === 0 ? "sin turnos" : cnt === 2 ? "mañana y tarde" : (day.morning ? "mañana" : "tarde");
-      h += '<button type="button" class="cell' + (cnt > 0 ? " worked" : "") + (iso === todayIso ? " today" : "") + (paid ? " paid" : "") + (day.free ? " free" : "") + (hasSpecialRate ? " special" : "") + '" data-day="' + iso + '" aria-label="' +
+      h += '<button type="button" class="cell' + (cnt > 0 ? " worked" : "") + (iso === todayIso ? " today" : "") + (paid ? " paid" : "") + (day.free ? " free" : "") + (hasSpecialRate ? " special" : "") + (hasAdvance ? " has-advance" : "") + '" data-day="' + iso + '" aria-label="' +
            DIAS[dayIdx(d)] + " " + formatShort(d) + ": " + what + (hasNote ? ", con nota" : "") + (paid ? ", pagado" : cnt && iso <= todayIso ? ", por cobrar" : "") + (hasSpecialRate ? ", tarifa diferente" : "") + (hasAdvance ? ", con vale" : "") + '">' +
            '<span class="num">' + d.getDate() + "</span>" +
            (day.free ? '<span class="free-label">Libre</span>' :
             '<span class="mk"><i class="' + (day.morning ? "on" : "") + '"></i><i class="' + (day.afternoon ? "on" : "") + '"></i></span>') +
            (hasNote ? '<span class="dot" aria-hidden="true"></span>' : "") +
-           (hasSpecialRate ? '<span class="special-tag" aria-hidden="true">Tarifa</span>' : "") +
+           (hasSpecialRate ? '<span class="special-tag" aria-hidden="true">' + (hasAdvance ? "T" : "Tarifa") + '</span>' : "") +
            (hasAdvance ? '<span class="advance-tag" aria-hidden="true">Vale</span>' : "") +
            "</button>";
     });
